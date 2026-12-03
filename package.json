@@ -3,13 +3,16 @@
   "private": true,
   "workspaces": ["apps/*", "packages/*", "packages/integrations/*"],
   "scripts": {
-    "dev": "npm run dev --workspaces --if-present",
-    "build": "npm run build -w @softrix/shared && npm run build --workspaces --if-present",
+    "build": "npm run build -w @softrix/shared -w @softrix/security -w @softrix/db -w @softrix/quickbooks",
+    "typecheck": "npm run build && npm run typecheck -w @softrix/api -w @softrix/worker",
+    "dev:api": "npm run dev -w @softrix/api",
+    "sync:qbo": "npm run sync:qbo -w @softrix/worker",
     "test": "npm run test --workspaces --if-present",
     "db:up": "docker compose -f infra/docker-compose.yml up -d",
     "db:down": "docker compose -f infra/docker-compose.yml down"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "typescript": "^5.6.0"
   }
 }

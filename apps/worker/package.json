@@ -1,0 +1,19 @@
+{
+  "name": "@softrix/worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "sync:qbo": "tsx src/jobs/sync-quickbooks/run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@softrix/db": "*",
+    "@softrix/quickbooks": "*",
+    "@softrix/security": "*",
+    "dotenv": "^16.4.0",
+    "drizzle-orm": "^0.44.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0"
+  }
+}
