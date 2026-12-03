@@ -9,8 +9,10 @@
   },
   "dependencies": {
     "@softrix/db": "*",
+    "@softrix/gmail": "*",
     "@softrix/quickbooks": "*",
     "@softrix/security": "*",
+    "@softrix/shared": "*",
     "dotenv": "^16.4.0",
     "drizzle-orm": "^0.44.0",
     "express": "^4.21.0"

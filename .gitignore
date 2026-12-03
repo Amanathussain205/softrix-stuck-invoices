@@ -7,3 +7,5 @@ playwright-report/
 test-results/
 storage/
 .vscode/
+*.tsbuildinfo
+next-env.d.ts

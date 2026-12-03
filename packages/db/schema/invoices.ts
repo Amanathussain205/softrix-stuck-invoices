@@ -84,12 +84,17 @@ export const evidence = pgTable(
       .notNull()
       .references(() => invoices.id, { onDelete: "cascade" }),
     source: evidenceSourceEnum("source").notNull(),
+    externalId: text("external_id"),     // e.g. Gmail message ID, so the same email is saved once
     summary: text("summary").notNull(),  // e.g. "Ariba status: Rejected"
     excerpt: text("excerpt"),            // exact text copied from the page or email
     snapshotPath: text("snapshot_path"), // screenshot of the portal page, if any
+    occurredAt: timestamp("occurred_at", { withTimezone: true }), // when the email was sent / status changed
     capturedAt: timestamp("captured_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("evidence_invoice_idx").on(t.invoiceId)],
+  (t) => [
+    index("evidence_invoice_idx").on(t.invoiceId),
+    unique("evidence_invoice_source_external_uq").on(t.invoiceId, t.source, t.externalId),
+  ],
 );
 
 // Why an invoice is stuck, how sure we are, and which text proves it.

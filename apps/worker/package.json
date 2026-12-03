@@ -4,10 +4,12 @@
   "private": true,
   "scripts": {
     "sync:qbo": "tsx src/jobs/sync-quickbooks/run.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "investigate:gmail": "tsx src/jobs/investigate/run.ts"
   },
   "dependencies": {
     "@softrix/db": "*",
+    "@softrix/gmail": "*",
     "@softrix/quickbooks": "*",
     "@softrix/security": "*",
     "dotenv": "^16.4.0",
