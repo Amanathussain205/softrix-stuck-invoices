@@ -1,0 +1,67 @@
+import { pgTable, uuid, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { connectionProviderEnum, connectionStatusEnum, documentTypeEnum } from "./enums";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date());
+
+// A company using the tool (Softrix's customer).
+export const suppliers = pgTable("suppliers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// A supplier's QuickBooks / Google / Ariba login. Secrets are stored encrypted
+// (AES-256-GCM, see packages/security) — never in plain text.
+export const connections = pgTable(
+  "connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    provider: connectionProviderEnum("provider").notNull(),
+    status: connectionStatusEnum("status").notNull().default("ACTIVE"),
+    accountLabel: text("account_label"), // e.g. Gmail address, QBO company name, Ariba username
+    encryptedCredentials: text("encrypted_credentials").notNull(),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("connections_supplier_provider_uq").on(t.supplierId, t.provider)],
+);
+
+// A buyer the supplier invoices (from QuickBooks customers).
+export const customers = pgTable(
+  "customers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    quickbooksCustomerId: text("quickbooks_customer_id").notNull(),
+    name: text("name").notNull(),
+    email: text("email"),
+    aribaNetworkId: text("ariba_network_id"), // buyer's ANID, if they use Ariba
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique("customers_supplier_qbo_uq").on(t.supplierId, t.quickbooksCustomerId)],
+);
+
+// Files the buyer may ask for (W-9, insurance certificate, ...).
+export const documents = pgTable("documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  supplierId: uuid("supplier_id")
+    .notNull()
+    .references(() => suppliers.id, { onDelete: "cascade" }),
+  type: documentTypeEnum("type").notNull(),
+  fileName: text("file_name").notNull(),
+  storagePath: text("storage_path").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }), // e.g. insurance cert expiry
+  createdAt: createdAt(),
+});
