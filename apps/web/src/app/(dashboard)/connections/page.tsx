@@ -6,6 +6,7 @@ import type { ConnectionProvider } from "@softrix/shared";
 import { useApi } from "@/hooks/useApi";
 import {
   apiFetch,
+  AribaCheckResult,
   ConnectionRow,
   GMAIL_CONNECT_URL,
   GmailSearchResult,
@@ -24,6 +25,7 @@ interface ProviderInfo {
   accountLabel: string;
   connectUrl?: string; // missing = not built yet
   connectText: string;
+  demo?: boolean; // works without connecting, with made-up data
   action?: { label: string; busyLabel: string; run: () => Promise<string> };
 }
 
@@ -63,9 +65,19 @@ const PROVIDERS: ProviderInfo[] = [
   {
     provider: "ARIBA",
     name: "SAP Ariba",
-    description: "Checks each invoice's status in the buyer's Ariba portal.",
+    description:
+      "Checks each invoice's status in the buyer's Ariba portal. Demo mode: uses made-up portal data until an Ariba test account is available.",
     accountLabel: "User",
     connectText: "Connect Ariba",
+    demo: true,
+    action: {
+      label: "Check now",
+      busyLabel: "Checking…",
+      run: async () => {
+        const r = await apiFetch<AribaCheckResult>("/connections/ariba/check", { method: "POST" });
+        return `Checked ${r.invoicesChecked} invoices (${r.mode} data): ${r.found} found, ${r.notFound} not found, ${r.newEvidence} new.`;
+      },
+    },
   },
 ];
 
@@ -111,7 +123,9 @@ function ProviderCard({ info, conn, onDone }: { info: ProviderInfo; conn?: Conne
     <Card className="flex flex-col">
       <div className="flex items-start justify-between gap-2">
         <h2 className="font-semibold">{info.name}</h2>
-        {!available ? (
+        {info.demo ? (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Demo mode</span>
+        ) : !available ? (
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">Coming soon</span>
         ) : conn ? (
           <span
@@ -140,6 +154,13 @@ function ProviderCard({ info, conn, onDone }: { info: ProviderInfo; conn?: Conne
         </dl>
       )}
 
+      {info.demo && info.action && (
+        <div className="mt-auto flex flex-wrap gap-2 pt-5">
+          <Button onClick={runAction} disabled={busy}>
+            {busy ? info.action.busyLabel : info.action.label}
+          </Button>
+        </div>
+      )}
       {available && (
         <div className="mt-auto flex flex-wrap gap-2 pt-5">
           {connected && info.action && (

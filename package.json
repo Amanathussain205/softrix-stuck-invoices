@@ -7,7 +7,7 @@
     "packages/integrations/*"
   ],
   "scripts": {
-    "build": "npm run build -w @softrix/shared -w @softrix/security -w @softrix/db -w @softrix/quickbooks -w @softrix/gmail",
+    "build": "npm run build -w @softrix/shared -w @softrix/security -w @softrix/db -w @softrix/quickbooks -w @softrix/gmail -w @softrix/ariba -w @softrix/diagnosis -w @softrix/fixes -w @softrix/pipeline",
     "typecheck": "npm run build && npm run typecheck -w @softrix/api -w @softrix/worker -w @softrix/web",
     "dev:api": "npm run dev -w @softrix/api",
     "dev:web": "npm run dev -w @softrix/web",
@@ -15,7 +15,9 @@
     "test": "npm run test --workspaces --if-present",
     "db:up": "docker compose -f infra/docker-compose.yml up -d",
     "db:down": "docker compose -f infra/docker-compose.yml down",
-    "investigate:gmail": "npm run investigate:gmail -w @softrix/worker"
+    "investigate:gmail": "npm run investigate:gmail -w @softrix/worker",
+    "diagnose": "npm run diagnose -w @softrix/worker",
+    "pipeline": "npm run pipeline -w @softrix/worker"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

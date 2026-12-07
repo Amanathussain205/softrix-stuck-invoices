@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import type { InvoiceRow } from "@/lib/api";
 import { formatDate, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { CauseBadge } from "@/components/ui/CauseBadge";
 
 export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
   const router = useRouter();
@@ -18,6 +19,7 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
             <th className="px-4 py-3 text-right font-medium">Amount</th>
             <th className="px-4 py-3 font-medium">Due date</th>
             <th className="px-4 py-3 text-right font-medium">Days overdue</th>
+            <th className="px-4 py-3 font-medium">Cause</th>
             <th className="px-4 py-3 font-medium">Status</th>
           </tr>
         </thead>
@@ -34,6 +36,9 @@ export function InvoiceTable({ rows }: { rows: InvoiceRow[] }) {
               <td className="px-4 py-3">{formatDate(row.dueDate)}</td>
               <td className={`px-4 py-3 text-right tabular-nums ${row.daysOverdue > 60 ? "font-semibold text-red-600" : ""}`}>
                 {row.status === "RESOLVED" ? "—" : row.daysOverdue}
+              </td>
+              <td className="px-4 py-3">
+                <CauseBadge cause={row.cause} />
               </td>
               <td className="px-4 py-3">
                 <StatusBadge status={row.status} />

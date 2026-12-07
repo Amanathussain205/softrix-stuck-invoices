@@ -1,20 +1,46 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
-import type { InvoiceSummary, InvoiceRow } from "@/lib/api";
+import { apiFetch, type InvoiceSummary, type InvoiceRow, type PipelineStep } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { ErrorBox, Loading, PageHeader } from "@/components/ui/States";
 import { InvoiceTable } from "@/components/invoices/InvoiceTable";
 
 const OPEN_STATUSES = ["OVERDUE", "INVESTIGATING", "DIAGNOSED", "AWAITING_APPROVAL", "FIX_IN_PROGRESS", "NEEDS_HUMAN"] as const;
 
+const stepStyle: Record<PipelineStep["status"], { icon: string; className: string }> = {
+  done: { icon: "✓", className: "text-emerald-700" },
+  skipped: { icon: "–", className: "text-slate-500" },
+  failed: { icon: "✕", className: "text-red-600" },
+};
+
 export default function DashboardPage() {
   const summary = useApi<InvoiceSummary>("/invoices/summary");
-  const overdue = useApi<InvoiceRow[]>("/invoices?status=OVERDUE");
+  const all = useApi<InvoiceRow[]>("/invoices");
+  const [running, setRunning] = useState(false);
+  const [steps, setSteps] = useState<PipelineStep[] | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
 
-  if (summary.loading) return <Loading />;
+  async function runFullCheck() {
+    setRunning(true);
+    setSteps(null);
+    setRunError(null);
+    try {
+      const r = await apiFetch<{ steps: PipelineStep[] }>("/pipeline/run", { method: "POST" });
+      setSteps(r.steps);
+      await Promise.all([summary.reload(), all.reload()]);
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : "Full check failed");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  if (summary.loading && !summary.data) return <Loading />;
   if (summary.error || !summary.data) return <ErrorBox message={summary.error ?? "No data"} onRetry={summary.reload} />;
 
   const s = summary.data.byStatus;
@@ -28,9 +54,41 @@ export default function DashboardPage() {
     { label: "Recovered", value: formatMoney(s.RESOLVED.total), hint: `${s.RESOLVED.count} invoices resolved` },
   ];
 
+  const open = (all.data ?? []).filter((r) => r.status !== "RESOLVED");
+
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="Where your overdue invoices stand right now" />
+      <PageHeader
+        title="Dashboard"
+        subtitle="Where your overdue invoices stand right now"
+        action={
+          <Button onClick={runFullCheck} disabled={running}>
+            {running ? "Running full check…" : "Run full check"}
+          </Button>
+        }
+      />
+
+      {(steps || runError) && (
+        <Card className="mb-6">
+          <p className="mb-2 text-sm font-medium">Full check</p>
+          {runError && <p className="text-sm text-red-600">{runError}</p>}
+          {steps && (
+            <ul className="space-y-1 text-sm">
+              {steps.map((st) => (
+                <li key={st.step} className={stepStyle[st.status].className}>
+                  <span className="inline-block w-5 font-semibold">{stepStyle[st.status].icon}</span>
+                  <span className="font-medium">{st.step}:</span> {st.message}
+                </li>
+              ))}
+            </ul>
+          )}
+          {steps && s.AWAITING_APPROVAL.count > 0 && (
+            <Link href="/approvals" className="mt-3 inline-block text-sm font-medium text-blue-600 hover:underline">
+              Review fixes waiting for approval →
+            </Link>
+          )}
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
@@ -48,10 +106,12 @@ export default function DashboardPage() {
           View all invoices →
         </Link>
       </div>
-      {overdue.data && overdue.data.length > 0 ? (
-        <InvoiceTable rows={[...overdue.data].sort((a, b) => b.daysOverdue - a.daysOverdue).slice(0, 5)} />
+      {open.length > 0 ? (
+        <InvoiceTable rows={[...open].sort((a, b) => b.daysOverdue - a.daysOverdue).slice(0, 5)} />
       ) : (
-        !overdue.loading && <p className="text-sm text-slate-500">No overdue invoices. Connect QuickBooks and run a sync.</p>
+        !all.loading && (
+          <p className="text-sm text-slate-500">No open invoices. Connect QuickBooks and click “Run full check”.</p>
+        )
       )}
     </>
   );

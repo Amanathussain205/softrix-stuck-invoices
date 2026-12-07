@@ -1,4 +1,13 @@
-import type { InvoiceStatus, ConnectionProvider, ConnectionStatus, AuditActor, EvidenceSource } from "@softrix/shared";
+import type {
+  InvoiceStatus,
+  InvoiceCause,
+  ConnectionProvider,
+  ConnectionStatus,
+  AuditActor,
+  EvidenceSource,
+  FixType,
+  FixStatus,
+} from "@softrix/shared";
 
 // Shapes of what the API sends back.
 export interface InvoiceRow {
@@ -11,6 +20,8 @@ export interface InvoiceRow {
   daysOverdue: number;
   status: InvoiceStatus;
   lastSyncedAt: string | null;
+  cause: InvoiceCause | null; // from the newest diagnosis, if any
+  confidence: number | null;
 }
 
 export interface InvoiceSummary {
@@ -37,6 +48,13 @@ export interface GmailSearchResult {
   newEvidence: number;
 }
 
+export interface DiagnoseResult {
+  invoicesChecked: number;
+  diagnosed: number;
+  needsHuman: number;
+  unchanged: number;
+}
+
 export interface EvidenceItem {
   id: string;
   source: EvidenceSource;
@@ -46,12 +64,85 @@ export interface EvidenceItem {
   capturedAt: string;
 }
 
+export interface DiagnosisInfo {
+  cause: InvoiceCause;
+  confidence: number;
+  citedText: string[];
+  evidenceIds: string[];
+  createdAt: string;
+  threshold: number; // below this, a person has to look at it
+}
+
 export interface InvoiceDetail extends InvoiceRow {
   quickbooksInvoiceId: string;
   aribaInvoiceId: string | null;
   customerEmail: string | null;
   poNumber: string | null;
+  diagnosis: DiagnosisInfo | null;
+  fixes: InvoiceFixItem[];
   evidence: EvidenceItem[];
+}
+
+export interface InvoiceFixItem {
+  id: string;
+  type: FixType;
+  status: FixStatus;
+  summary: string;
+  createdAt: string;
+  executedAt: string | null;
+}
+
+export interface EmailDraft {
+  to: string | null;
+  subject: string;
+  body: string;
+}
+
+export interface FixPayload {
+  steps?: string[];
+  email?: EmailDraft;
+  needsFromSupplier?: string;
+  outcome?: { mode: string; message: string; executedAt: string };
+}
+
+export interface FixRow {
+  id: string;
+  invoiceId: string;
+  type: FixType;
+  status: FixStatus;
+  summary: string;
+  payload: FixPayload | null;
+  error: string | null;
+  createdAt: string;
+  approvedAt: string | null;
+  executedAt: string | null;
+  invoiceNumber: string;
+  amount: number;
+  currency: string;
+  customerName: string;
+  cause: InvoiceCause | null;
+  confidence: number | null;
+  citedText: string[] | null;
+}
+
+export interface PrepareResult {
+  invoicesChecked: number;
+  prepared: number;
+  skipped: number;
+}
+
+export interface AribaCheckResult {
+  mode: "demo" | "live";
+  invoicesChecked: number;
+  found: number;
+  notFound: number;
+  newEvidence: number;
+}
+
+export interface PipelineStep {
+  step: string;
+  status: "done" | "skipped" | "failed";
+  message: string;
 }
 
 export interface AuditRow {

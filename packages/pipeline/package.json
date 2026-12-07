@@ -1,0 +1,19 @@
+{
+  "name": "@softrix/pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@softrix/ariba": "*",
+    "@softrix/db": "*",
+    "@softrix/diagnosis": "*",
+    "@softrix/fixes": "*",
+    "@softrix/gmail": "*",
+    "@softrix/quickbooks": "*",
+    "drizzle-orm": "^0.44.0"
+  }
+}

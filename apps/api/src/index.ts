@@ -6,6 +6,8 @@ import { googleAuthRouter } from "./routes/auth/google";
 import { connectionsRouter } from "./routes/connections";
 import { invoicesRouter } from "./routes/invoices";
 import { auditRouter } from "./routes/audit";
+import { fixesRouter } from "./routes/fixes";
+import { pipelineRouter } from "./routes/pipeline";
 
 const db = createDb();
 const app = express();
@@ -20,6 +22,8 @@ app.use("/auth/google", googleAuthRouter(db));
 app.use("/connections", connectionsRouter(db));
 app.use("/invoices", invoicesRouter(db));
 app.use("/audit", auditRouter(db));
+app.use("/fixes", fixesRouter(db));
+app.use("/pipeline", pipelineRouter(db));
 
 // Any error thrown in a route ends up here and goes back as JSON.
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

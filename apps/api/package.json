@@ -8,8 +8,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@softrix/ariba": "*",
     "@softrix/db": "*",
+    "@softrix/diagnosis": "*",
+    "@softrix/fixes": "*",
     "@softrix/gmail": "*",
+    "@softrix/pipeline": "*",
     "@softrix/quickbooks": "*",
     "@softrix/security": "*",
     "@softrix/shared": "*",

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { Db, connections } from "@softrix/db";
 import { syncQuickbooks } from "@softrix/quickbooks";
 import { searchGmailForInvoices } from "@softrix/gmail";
+import { checkAribaForInvoices } from "@softrix/ariba";
 import { getCurrentSupplier } from "../../services/current-supplier";
 
 export function connectionsRouter(db: Db): Router {
@@ -43,6 +44,16 @@ export function connectionsRouter(db: Db): Router {
     try {
       const supplier = await getCurrentSupplier(db);
       res.json(await searchGmailForInvoices(db, supplier.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // "Check now": look up open invoices in Ariba (demo portal until there is an Ariba account).
+  router.post("/ariba/check", async (_req, res, next) => {
+    try {
+      const supplier = await getCurrentSupplier(db);
+      res.json(await checkAribaForInvoices(db, supplier.id));
     } catch (err) {
       next(err);
     }
