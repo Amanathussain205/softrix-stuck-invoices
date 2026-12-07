@@ -25,11 +25,24 @@ app.use("/audit", auditRouter(db));
 app.use("/fixes", fixesRouter(db));
 app.use("/pipeline", pipelineRouter(db));
 
+// Unknown addresses answer 404 as JSON (not an HTML page).
+app.use((_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
 // Any error thrown in a route ends up here and goes back as JSON.
+// Errors the user caused carry a `status` (404, 409, ...). Database errors are
+// logged in full here but never sent to the browser, so no SQL or IDs leak out.
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  console.error(err);
-  const message = err instanceof Error ? err.message : "Unexpected error";
-  res.status(500).json({ error: message });
+  const status =
+    typeof (err as { status?: unknown })?.status === "number" ? (err as { status: number }).status : 500;
+  if (status >= 500) console.error(err);
+
+  let message = err instanceof Error ? err.message : "Unexpected error";
+  if (status >= 500 && /^Failed query|ECONNREFUSED|relation .* does not exist|password authentication/i.test(message)) {
+    message = "Database error. Check the API terminal for details (is Postgres running?).";
+  }
+  res.status(status).json({ error: message });
 });
 
 app.listen(PORT, () => {

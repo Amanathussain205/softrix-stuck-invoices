@@ -100,6 +100,14 @@ export async function prepareFixes(db: Db, supplierId: string): Promise<PrepareR
       continue;
     }
 
+    // A fix was already carried out once and the invoice is still unpaid: this is a follow-up.
+    const [doneBefore] = await db
+      .select({ id: fixes.id })
+      .from(fixes)
+      .where(and(eq(fixes.invoiceId, inv.id), eq(fixes.status, "EXECUTED")))
+      .limit(1);
+    if (doneBefore) proposed.summary = `Follow-up: ${proposed.summary}`;
+
     const [fix] = await db
       .insert(fixes)
       .values({
@@ -124,28 +132,66 @@ export async function prepareFixes(db: Db, supplierId: string): Promise<PrepareR
   return result;
 }
 
-async function loadFix(db: Db, supplierId: string, fixId: string) {
+type FixStatusValue = (typeof fixes.$inferSelect)["status"];
+
+// An error the user caused (wrong step, unknown fix), not a server failure.
+// `status` is the HTTP status the API should answer with.
+export class FixActionError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "FixActionError";
+  }
+}
+
+const STATUS_WORDS: Record<FixStatusValue, string> = {
+  PENDING_APPROVAL: "still waiting for approval — approve it first",
+  APPROVED: "already approved and on your to-do list",
+  EXECUTED: "already done",
+  REJECTED: "already rejected",
+  FAILED: "marked as failed",
+};
+
+async function loadFix(db: Db, supplierId: string, fixId: string, expected: FixStatusValue) {
   const [row] = await db
     .select({ fix: fixes, invoiceNumber: invoices.invoiceNumber })
     .from(fixes)
     .innerJoin(invoices, eq(fixes.invoiceId, invoices.id))
     .where(and(eq(fixes.id, fixId), eq(invoices.supplierId, supplierId)));
-  if (!row) throw new Error("Fix not found");
-  if (row.fix.status !== "PENDING_APPROVAL") {
-    throw new Error(`This fix is already ${row.fix.status.toLowerCase().replace(/_/g, " ")}`);
+  if (!row) throw new FixActionError("Fix not found", 404);
+  if (row.fix.status !== expected) {
+    throw new FixActionError(`This fix is ${STATUS_WORDS[row.fix.status]}.`, 409);
   }
   return row;
 }
 
-// The supplier said yes: record the approval, then carry the fix out.
-// Demo mode: Gmail access is read-only and there is no Ariba account yet, so
-// "carrying out" means the email is ready to copy and the Ariba steps are
-// recorded as simulated. Real sending comes with Gmail send access + Ariba.
-export async function approveFix(db: Db, supplierId: string, fixId: string) {
-  const { fix, invoiceNumber } = await loadFix(db, supplierId, fixId);
-  const now = new Date();
+// Change a fix's status only if it is still in the expected status. If two
+// clicks arrive at the same time, only the first one wins.
+async function moveFix(
+  db: Db,
+  fixId: string,
+  from: FixStatusValue,
+  set: Partial<typeof fixes.$inferInsert>,
+) {
+  const updated = await db
+    .update(fixes)
+    .set(set)
+    .where(and(eq(fixes.id, fixId), eq(fixes.status, from)))
+    .returning({ id: fixes.id });
+  if (updated.length === 0) throw new FixActionError("This fix was just changed by someone else. Reload the page.", 409);
+}
 
-  await db.update(fixes).set({ status: "APPROVED", approvedAt: now }).where(eq(fixes.id, fix.id));
+// The supplier said yes. The fix becomes a to-do list for the supplier:
+// until the Ariba automation and Gmail sending exist, a person does the steps
+// (with the email already written) and then clicks "Mark as done".
+export async function approveFix(db: Db, supplierId: string, fixId: string) {
+  const { fix, invoiceNumber } = await loadFix(db, supplierId, fixId, "PENDING_APPROVAL");
+
+  await moveFix(db, fix.id, "PENDING_APPROVAL", {
+    status: "APPROVED",
+    approvedAt: new Date(),
+    payload: { ...(fix.payload ?? {}), doneSteps: [] },
+  });
+  await db.update(invoices).set({ status: "FIX_IN_PROGRESS" }).where(eq(invoices.id, fix.invoiceId));
   await db.insert(auditLog).values({
     supplierId,
     invoiceId: fix.invoiceId,
@@ -154,24 +200,49 @@ export async function approveFix(db: Db, supplierId: string, fixId: string) {
     details: { fixId: fix.id, type: fix.type, invoiceNumber },
   });
 
+  return { id: fix.id, status: "APPROVED" as const };
+}
+
+// Save which checklist steps the supplier has ticked, so they survive a page reload.
+export async function updateFixProgress(db: Db, supplierId: string, fixId: string, doneSteps: number[]) {
+  const { fix } = await loadFix(db, supplierId, fixId, "APPROVED");
+  const steps = fix.payload?.steps;
+  const total = Array.isArray(steps) ? steps.length : 0;
+  const clean = [...new Set(doneSteps.filter((n) => Number.isInteger(n) && n >= 0 && n < total))].sort((a, b) => a - b);
+
+  await moveFix(db, fix.id, "APPROVED", { payload: { ...(fix.payload ?? {}), doneSteps: clean } });
+  return { id: fix.id, doneSteps: clean };
+}
+
+// The supplier finished every step. The invoice stays "Fix in progress" until
+// QuickBooks shows it paid (then the sync marks it Resolved), or until the
+// follow-up period passes and the assistant looks at it again.
+export async function completeFix(db: Db, supplierId: string, fixId: string, note?: string) {
+  const { fix, invoiceNumber } = await loadFix(db, supplierId, fixId, "APPROVED");
+  const now = new Date();
   const outcome = {
-    mode: "demo",
-    message:
-      "Simulated: the Ariba steps were not run (no Ariba account yet) and the email was not sent " +
-      "(Gmail access is read-only). Copy the email below and send it yourself.",
+    mode: "manual",
+    message: note?.trim() ? `Marked as done: ${note.trim()}` : "Marked as done by you.",
     executedAt: now.toISOString(),
   };
-  await db
-    .update(fixes)
-    .set({ status: "EXECUTED", executedAt: now, payload: { ...(fix.payload ?? {}), outcome } })
-    .where(eq(fixes.id, fix.id));
-  await db.update(invoices).set({ status: "FIX_IN_PROGRESS" }).where(eq(invoices.id, fix.invoiceId));
+
+  const steps = fix.payload?.steps;
+  const doneSteps = fix.payload?.doneSteps;
+  const total = Array.isArray(steps) ? steps.length : 0;
+  const ticked = Array.isArray(doneSteps) ? doneSteps.length : 0;
+  if (ticked < total) throw new FixActionError(`Tick every step first (${ticked} of ${total} done).`, 409);
+
+  await moveFix(db, fix.id, "APPROVED", {
+    status: "EXECUTED",
+    executedAt: now,
+    payload: { ...(fix.payload ?? {}), outcome },
+  });
   await db.insert(auditLog).values({
     supplierId,
     invoiceId: fix.invoiceId,
-    actor: "SYSTEM",
-    action: "FIX_EXECUTED",
-    details: { fixId: fix.id, type: fix.type, invoiceNumber, mode: "demo" },
+    actor: "SUPPLIER_USER",
+    action: "FIX_COMPLETED",
+    details: { fixId: fix.id, type: fix.type, invoiceNumber, note: note?.trim() || null },
   });
 
   return { id: fix.id, status: "EXECUTED" as const, outcome };
@@ -179,9 +250,9 @@ export async function approveFix(db: Db, supplierId: string, fixId: string) {
 
 // The supplier said no: nothing is done, and a person takes over the invoice.
 export async function rejectFix(db: Db, supplierId: string, fixId: string, reason?: string) {
-  const { fix, invoiceNumber } = await loadFix(db, supplierId, fixId);
+  const { fix, invoiceNumber } = await loadFix(db, supplierId, fixId, "PENDING_APPROVAL");
 
-  await db.update(fixes).set({ status: "REJECTED", error: reason ?? null }).where(eq(fixes.id, fix.id));
+  await moveFix(db, fix.id, "PENDING_APPROVAL", { status: "REJECTED", error: reason ?? null });
   await db.update(invoices).set({ status: "NEEDS_HUMAN" }).where(eq(invoices.id, fix.invoiceId));
   await db.insert(auditLog).values({
     supplierId,

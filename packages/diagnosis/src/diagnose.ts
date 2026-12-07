@@ -17,17 +17,24 @@ export function confidenceThreshold(): number {
   return Number.isFinite(value) ? value : 0.75;
 }
 
+// Days to wait after a fix is marked done before looking at a still-unpaid invoice again.
+export function followUpDays(): number {
+  const value = Number(process.env.FIX_FOLLOW_UP_DAYS ?? 7);
+  return Number.isFinite(value) && value >= 0 ? value : 7;
+}
+
 function sameIds(a: string[], b: string[]): boolean {
   return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 }
 
-// Only these invoices can be (re-)diagnosed. Once a fix is waiting for
-// approval or running, we leave the invoice alone.
-const DIAGNOSABLE: InvoiceStatus[] = ["OVERDUE", "INVESTIGATING", "DIAGNOSED", "NEEDS_HUMAN"];
+// Only these invoices can be (re-)diagnosed. Invoices waiting for approval are
+// left alone; "Fix in progress" ones only once the follow-up period has passed.
+const DIAGNOSABLE: InvoiceStatus[] = ["OVERDUE", "INVESTIGATING", "DIAGNOSED", "NEEDS_HUMAN", "FIX_IN_PROGRESS"];
 
 // Workflow step 3 (Diagnose): label every open invoice with a cause.
 export async function diagnoseInvoices(db: Db, supplierId: string): Promise<DiagnoseResult> {
   const threshold = confidenceThreshold();
+  const followUpMs = followUpDays() * 24 * 60 * 60 * 1000;
   const open = await db
     .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber, status: invoices.status })
     .from(invoices)
@@ -49,14 +56,27 @@ export async function diagnoseInvoices(db: Db, supplierId: string): Promise<Diag
 
     const d = diagnoseWithRules(items);
 
-    // If the supplier rejected the last fix and no new evidence has arrived since,
-    // respect that decision: don't diagnose it again (which would re-propose the same fix).
     const [lastFix] = await db
-      .select({ status: fixes.status, diagnosisId: fixes.diagnosisId })
+      .select({ status: fixes.status, diagnosisId: fixes.diagnosisId, executedAt: fixes.executedAt })
       .from(fixes)
       .where(eq(fixes.invoiceId, inv.id))
       .orderBy(desc(fixes.createdAt))
       .limit(1);
+
+    // A fix is still being worked on, or was done recently: give it time to work.
+    if (inv.status === "FIX_IN_PROGRESS") {
+      const doneLongAgo =
+        lastFix?.status === "EXECUTED" &&
+        !!lastFix.executedAt &&
+        Date.now() - lastFix.executedAt.getTime() >= followUpMs;
+      if (!doneLongAgo) {
+        result.unchanged++;
+        continue;
+      }
+    }
+
+    // If the supplier rejected the last fix and no new evidence has arrived since,
+    // respect that decision: don't diagnose it again (which would re-propose the same fix).
     if (lastFix?.status === "REJECTED" && lastFix.diagnosisId) {
       const [rejectedOn] = await db
         .select({ evidenceIds: diagnoses.evidenceIds })

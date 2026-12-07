@@ -7,7 +7,9 @@
     "typecheck": "tsc --noEmit",
     "investigate:gmail": "tsx src/jobs/investigate/run.ts",
     "diagnose": "tsx src/jobs/diagnose/run.ts",
-    "pipeline": "tsx src/jobs/pipeline/run.ts"
+    "pipeline": "tsx src/jobs/pipeline/run.ts",
+    "scheduler": "tsx src/schedules/daily.ts",
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@softrix/ariba": "*",

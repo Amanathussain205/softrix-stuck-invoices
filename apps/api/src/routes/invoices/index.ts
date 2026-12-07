@@ -23,8 +23,19 @@ async function latestDiagnoses(db: Db, invoiceIds: string[]) {
   return latest;
 }
 
+// Ids are UUIDs; anything else cannot exist, so answer 404 before touching the database.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function invoicesRouter(db: Db): Router {
   const router = Router();
+
+  router.param("id", (_req, res, next, id: string) => {
+    if (!UUID_RE.test(id)) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    next();
+  });
 
   // List of tracked invoices, optionally filtered by ?status=OVERDUE
   router.get("/", async (req, res, next) => {

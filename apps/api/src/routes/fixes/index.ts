@@ -2,11 +2,22 @@ import { Router } from "express";
 import { and, desc, eq } from "drizzle-orm";
 import { FIX_STATUSES, FixStatus } from "@softrix/shared";
 import { Db, fixes, invoices, customers, diagnoses } from "@softrix/db";
-import { approveFix, prepareFixes, rejectFix } from "@softrix/fixes";
+import { approveFix, completeFix, prepareFixes, rejectFix, updateFixProgress } from "@softrix/fixes";
 import { getCurrentSupplier } from "../../services/current-supplier";
+
+// Ids are UUIDs; anything else cannot exist, so answer 404 before touching the database.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function fixesRouter(db: Db): Router {
   const router = Router();
+
+  router.param("id", (_req, res, next, id: string) => {
+    if (!UUID_RE.test(id)) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    next();
+  });
 
   // Fixes for the Approvals page, newest first. Optional ?status=PENDING_APPROVAL
   router.get("/", async (req, res, next) => {
@@ -64,6 +75,28 @@ export function fixesRouter(db: Db): Router {
     try {
       const supplier = await getCurrentSupplier(db);
       res.json(await approveFix(db, supplier.id, req.params.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Tick / untick checklist steps of an approved fix. Body: { doneSteps: number[] }
+  router.post("/:id/progress", async (req, res, next) => {
+    try {
+      const supplier = await getCurrentSupplier(db);
+      const doneSteps = Array.isArray(req.body?.doneSteps) ? req.body.doneSteps.map(Number) : [];
+      res.json(await updateFixProgress(db, supplier.id, req.params.id, doneSteps));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // "Mark as done": the supplier finished every step. Body: { note?: string }
+  router.post("/:id/complete", async (req, res, next) => {
+    try {
+      const supplier = await getCurrentSupplier(db);
+      const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : undefined;
+      res.json(await completeFix(db, supplier.id, req.params.id, note));
     } catch (err) {
       next(err);
     }

@@ -4,18 +4,20 @@ import Link from "next/link";
 import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { apiFetch, type FixPayload, type FixRow, type PrepareResult } from "@/lib/api";
-import { formatDateTime, formatMoney, humanize } from "@/lib/format";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { CauseBadge } from "@/components/ui/CauseBadge";
 import { EmptyState, ErrorBox, Loading, PageHeader } from "@/components/ui/States";
 
-const fixStatusStyle: Record<string, string> = {
-  PENDING_APPROVAL: "bg-blue-50 text-blue-700",
-  APPROVED: "bg-sky-50 text-sky-700",
-  EXECUTED: "bg-emerald-50 text-emerald-700",
-  REJECTED: "bg-slate-100 text-slate-600",
-  FAILED: "bg-red-50 text-red-700",
+type Tab = "WAITING" | "TODO" | "HISTORY";
+
+const fixStatusInfo: Record<string, { label: string; className: string }> = {
+  PENDING_APPROVAL: { label: "Waiting for approval", className: "bg-blue-50 text-blue-700" },
+  APPROVED: { label: "To do", className: "bg-amber-50 text-amber-700" },
+  EXECUTED: { label: "Done", className: "bg-emerald-50 text-emerald-700" },
+  REJECTED: { label: "Rejected", className: "bg-slate-100 text-slate-600" },
+  FAILED: { label: "Failed", className: "bg-red-50 text-red-700" },
 };
 
 function CopyButton({ text }: { text: string }) {
@@ -35,27 +37,48 @@ function CopyButton({ text }: { text: string }) {
 }
 
 function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
-  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const p: FixPayload = fix.payload ?? {};
-  const pending = fix.status === "PENDING_APPROVAL";
+  const steps = p.steps ?? [];
+  const [done, setDone] = useState<number[]>(p.doneSteps ?? []);
+  const [busy, setBusy] = useState<"approve" | "reject" | "complete" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const waiting = fix.status === "PENDING_APPROVAL";
+  const todo = fix.status === "APPROVED";
+  const allDone = steps.length === 0 || steps.every((_, i) => done.includes(i));
   const email = p.email;
   const emailText = email ? `To: ${email.to ?? ""}\nSubject: ${email.subject}\n\n${email.body}` : "";
+  const status = fixStatusInfo[fix.status];
 
-  async function act(kind: "approve" | "reject") {
+  async function post(path: string, body: unknown = {}) {
+    return apiFetch(`/fixes/${fix.id}/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function act(kind: "approve" | "reject" | "complete") {
     setBusy(kind);
     setError(null);
     try {
-      await apiFetch(`/fixes/${fix.id}/${kind}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
+      await post(kind);
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function toggleStep(i: number) {
+    const next = done.includes(i) ? done.filter((n) => n !== i) : [...done, i];
+    setDone(next);
+    try {
+      await post("progress", { doneSteps: next });
+    } catch (err) {
+      setDone(done); // put it back if saving failed
+      setError(err instanceof Error ? err.message : "Could not save");
     }
   }
 
@@ -74,12 +97,10 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
           </div>
           <p className="mt-2 font-medium">{fix.summary}</p>
         </div>
-        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${fixStatusStyle[fix.status]}`}>
-          {humanize(fix.status)}
-        </span>
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${status.className}`}>{status.label}</span>
       </div>
 
-      {fix.citedText && fix.citedText.length > 0 && (
+      {waiting && fix.citedText && fix.citedText.length > 0 && (
         <p className="mt-3 border-l-4 border-violet-300 bg-violet-50/50 px-3 py-2 text-sm italic text-slate-700">
           “{fix.citedText[0]}”
           {fix.confidence !== null && (
@@ -88,25 +109,42 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
         </p>
       )}
 
-      {p.steps && p.steps.length > 0 && (
+      {steps.length > 0 && (
         <div className="mt-4">
-          <p className="text-xs uppercase tracking-wide text-slate-500">What will happen</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
-            {p.steps.map((s, i) => (
-              <li key={i}>{s}</li>
+          <p className="text-xs uppercase tracking-wide text-slate-500">
+            {todo ? `Your to-do list (${done.length}/${steps.length} done)` : waiting ? "What you'll need to do" : "Steps"}
+          </p>
+          <ul className="mt-2 space-y-1.5 text-sm text-slate-700">
+            {steps.map((step, i) => (
+              <li key={i}>
+                {todo ? (
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 accent-blue-600"
+                      checked={done.includes(i)}
+                      onChange={() => toggleStep(i)}
+                    />
+                    <span className={done.includes(i) ? "text-slate-400 line-through" : ""}>{step}</span>
+                  </label>
+                ) : (
+                  <span className="flex gap-2">
+                    <span className="w-4 text-right text-slate-400">{i + 1}.</span>
+                    {step}
+                  </span>
+                )}
+              </li>
             ))}
-          </ol>
+          </ul>
         </div>
       )}
 
-      {p.needsFromSupplier && (
-        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Needed from you first: {p.needsFromSupplier}
-        </p>
+      {p.needsFromSupplier && (waiting || todo) && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">You'll need: {p.needsFromSupplier}</p>
       )}
 
       {email && (
-        <details className="mt-4" open={pending}>
+        <details className="mt-4" open={todo}>
           <summary className="cursor-pointer text-sm text-blue-600 hover:underline">Email to the buyer</summary>
           <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
             <div className="flex items-start justify-between gap-2">
@@ -131,24 +169,40 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
         </p>
       )}
 
-      {pending && (
+      {waiting && (
         <div className="mt-5 flex gap-2">
           <Button onClick={() => act("approve")} disabled={busy !== null}>
-            {busy === "approve" ? "Running…" : "Approve & run"}
+            {busy === "approve" ? "Approving…" : "Approve"}
           </Button>
           <Button variant="secondary" onClick={() => act("reject")} disabled={busy !== null}>
             {busy === "reject" ? "Rejecting…" : "Reject"}
           </Button>
         </div>
       )}
+      {todo && (
+        <div className="mt-5 flex items-center gap-3">
+          <Button onClick={() => act("complete")} disabled={busy !== null || !allDone}>
+            {busy === "complete" ? "Saving…" : "Mark as done"}
+          </Button>
+          {!allDone && <span className="text-xs text-slate-500">Tick every step first</span>}
+        </div>
+      )}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-      <p className="mt-3 text-xs text-slate-400">Prepared {formatDateTime(fix.createdAt)}</p>
+      <p className="mt-3 text-xs text-slate-400">
+        Prepared {formatDateTime(fix.createdAt)}
+        {fix.approvedAt && ` · approved ${formatDateTime(fix.approvedAt)}`}
+        {fix.executedAt && ` · done ${formatDateTime(fix.executedAt)}`}
+      </p>
     </Card>
   );
 }
 
+function lastActivity(f: FixRow): number {
+  return new Date(f.executedAt ?? f.approvedAt ?? f.createdAt).getTime();
+}
+
 export default function ApprovalsPage() {
-  const [tab, setTab] = useState<"PENDING" | "DONE">("PENDING");
+  const [tab, setTab] = useState<Tab>("WAITING");
   const { data, error, loading, reload } = useApi<FixRow[]>("/fixes");
   const [preparing, setPreparing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -167,9 +221,26 @@ export default function ApprovalsPage() {
     }
   }
 
-  const pending = (data ?? []).filter((f) => f.status === "PENDING_APPROVAL");
-  const done = (data ?? []).filter((f) => f.status !== "PENDING_APPROVAL");
-  const shown = tab === "PENDING" ? pending : done;
+  const all = data ?? [];
+  const groups: Record<Tab, FixRow[]> = {
+    WAITING: all.filter((f) => f.status === "PENDING_APPROVAL"),
+    TODO: all.filter((f) => f.status === "APPROVED"),
+    // Latest activity first, so a fix you just finished is at the top.
+    HISTORY: all
+      .filter((f) => !["PENDING_APPROVAL", "APPROVED"].includes(f.status))
+      .sort((a, b) => lastActivity(b) - lastActivity(a)),
+  };
+  const tabs: [Tab, string][] = [
+    ["WAITING", `Waiting for approval (${groups.WAITING.length})`],
+    ["TODO", `To do (${groups.TODO.length})`],
+    ["HISTORY", `History (${groups.HISTORY.length})`],
+  ];
+  const empty: Record<Tab, [string, string]> = {
+    WAITING: ["Nothing to approve", "Run a full check on the Dashboard, or click “Prepare fixes”."],
+    TODO: ["Nothing to do", "Approved fixes appear here as a checklist."],
+    HISTORY: ["No history yet", "Finished and rejected fixes will show here."],
+  };
+  const shown = groups[tab];
 
   return (
     <>
@@ -184,18 +255,13 @@ export default function ApprovalsPage() {
       />
 
       <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-        Demo mode: approving a fix records it and gets the email ready to copy. Ariba steps are simulated and emails are
-        not sent automatically.
+        Approved fixes become a to-do list: you do the Ariba steps and send the ready-made email, then click “Mark as
+        done”. The invoice is marked Resolved automatically once QuickBooks shows it paid.
       </p>
       {message && <p className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">{message}</p>}
 
-      <div className="mb-4 flex gap-2">
-        {(
-          [
-            ["PENDING", `Waiting (${pending.length})`],
-            ["DONE", `History (${done.length})`],
-          ] as const
-        ).map(([key, label]) => (
+      <div className="mb-4 flex flex-wrap gap-2">
+        {tabs.map(([key, label]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -210,16 +276,10 @@ export default function ApprovalsPage() {
 
       {loading && !data && <Loading />}
       {error && <ErrorBox message={error} onRetry={reload} />}
-      {data && shown.length === 0 && (
-        <EmptyState title={tab === "PENDING" ? "Nothing to approve" : "No history yet"}>
-          {tab === "PENDING"
-            ? "Run a full check on the Dashboard, or diagnose invoices and click “Prepare fixes”."
-            : "Approved and rejected fixes will show here."}
-        </EmptyState>
-      )}
+      {data && shown.length === 0 && <EmptyState title={empty[tab][0]}>{empty[tab][1]}</EmptyState>}
       <div className="space-y-4">
         {shown.map((fix) => (
-          <FixCard key={fix.id} fix={fix} onChanged={reload} />
+          <FixCard key={`${fix.id}-${fix.status}`} fix={fix} onChanged={reload} />
         ))}
       </div>
     </>

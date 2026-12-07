@@ -26,7 +26,7 @@ export interface ProposedFix {
   type: FixType;
   summary: string; // one line the supplier reads before approving
   payload: {
-    steps: string[]; // what will happen, in order
+    steps: string[]; // the to-do list, in order (done by the supplier until automation exists)
     email?: EmailDraft; // message for the buyer, if the fix includes one
     needsFromSupplier?: string; // something the supplier must provide first
   };
@@ -52,10 +52,10 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
     summary: `Create invoice ${ctx.invoiceNumber} in ${ctx.customerName}'s Ariba account — the buyer never received it.`,
     payload: {
       steps: [
-        `Open ${ctx.customerName}'s Ariba portal with the dedicated user`,
+        `Log in to Ariba (supplier.ariba.com) and open ${ctx.customerName}`,
         `Create invoice ${ctx.invoiceNumber} for ${money(ctx.amount, ctx.currency)} against ${ctx.poNumber ? `PO ${ctx.poNumber}` : "the matching PO"}`,
-        "Attach the QuickBooks invoice PDF and submit",
-        "Email the buyer that the invoice is now in Ariba",
+        "Attach the QuickBooks invoice PDF and submit it",
+        "Send the email below to the buyer",
       ],
       email: {
         to: ctx.customerEmail,
@@ -75,12 +75,12 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
     summary: `Correct and resubmit invoice ${ctx.invoiceNumber} — ${ctx.customerName} rejected it.`,
     payload: {
       steps: [
-        "Read the rejection reason in Ariba",
+        `Log in to Ariba and open the rejected invoice ${ctx.invoiceNumber}`,
         ctx.poNumber
           ? `Add the correct PO number (${ctx.poNumber}) and fix the rejected fields`
           : "Add the correct PO number and fix the rejected fields",
         "Resubmit the corrected invoice in Ariba",
-        "Email the buyer that a corrected invoice was sent",
+        "Send the email below to the buyer",
       ],
       needsFromSupplier: ctx.poNumber ? undefined : "The correct PO number for this invoice",
       email: {
@@ -101,11 +101,11 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
     summary: `Send the requested document (W-9) to ${ctx.customerName} so invoice ${ctx.invoiceNumber} can be paid.`,
     payload: {
       steps: [
-        ctx.hasW9OnFile ? "Take the W-9 already on file" : "Get an up-to-date W-9 from you",
-        "Attach it to the invoice in Ariba",
-        "Email the buyer that the document has been provided",
+        ctx.hasW9OnFile ? "Download the W-9 already on file" : "Prepare a signed, up-to-date W-9",
+        `Log in to Ariba and attach it to invoice ${ctx.invoiceNumber}`,
+        "Send the email below to the buyer, with the W-9 attached",
       ],
-      needsFromSupplier: ctx.hasW9OnFile ? undefined : "Upload a signed W-9 (none is on file yet)",
+      needsFromSupplier: ctx.hasW9OnFile ? undefined : "A signed W-9 (none is on file yet)",
       email: {
         to: ctx.customerEmail,
         subject: `W-9 for invoice ${ctx.invoiceNumber}`,
@@ -123,7 +123,7 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
     type: "NUDGE_APPROVER",
     summary: `Send a polite reminder — invoice ${ctx.invoiceNumber} is waiting for approval at ${ctx.customerName}.`,
     payload: {
-      steps: ["Email the buyer's accounts payable team a short reminder", "Check the Ariba status again in 3 days"],
+      steps: ["Send the reminder email below to the buyer's accounts payable team"],
       email: {
         to: ctx.customerEmail,
         subject: `Approval reminder: invoice ${ctx.invoiceNumber}`,
@@ -141,7 +141,7 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
     type: "PAYMENT_REMINDER",
     summary: `Ask ${ctx.customerName} for the payment date — invoice ${ctx.invoiceNumber} is approved but unpaid.`,
     payload: {
-      steps: ["Email the buyer asking for the scheduled payment date", "Mark as recovered when QuickBooks shows it paid"],
+      steps: ["Send the email below asking for the payment date", "Note the payment date the buyer replies with (optional)"],
       email: {
         to: ctx.customerEmail,
         subject: `Payment date for invoice ${ctx.invoiceNumber}`,

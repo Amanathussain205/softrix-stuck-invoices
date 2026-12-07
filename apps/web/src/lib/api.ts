@@ -102,6 +102,7 @@ export interface FixPayload {
   steps?: string[];
   email?: EmailDraft;
   needsFromSupplier?: string;
+  doneSteps?: number[]; // checklist steps ticked so far (approved fixes)
   outcome?: { mode: string; message: string; executedAt: string };
 }
 

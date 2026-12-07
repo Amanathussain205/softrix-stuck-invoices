@@ -17,7 +17,8 @@
     "db:down": "docker compose -f infra/docker-compose.yml down",
     "investigate:gmail": "npm run investigate:gmail -w @softrix/worker",
     "diagnose": "npm run diagnose -w @softrix/worker",
-    "pipeline": "npm run pipeline -w @softrix/worker"
+    "pipeline": "npm run pipeline -w @softrix/worker",
+    "scheduler": "npm run scheduler -w @softrix/worker"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
