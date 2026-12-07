@@ -5,6 +5,7 @@ export const INVOICE_CAUSES = [
   "MISSING_DOCUMENT",  // buyer is waiting for a W-9 or another document
   "PENDING_APPROVAL",  // sitting with an approver in Ariba
   "APPROVED_NOT_PAID", // approved, but payment hasn't arrived
+  "DISPUTED",          // buyer has the invoice but questions or disagrees with it (amount, hours, quality)
   "UNKNOWN",           // we couldn't work it out confidently
 ] as const;
 

@@ -27,6 +27,11 @@ export const causeInfo: Record<InvoiceCause, { label: string; className: string;
     className: "bg-violet-50 text-violet-700 ring-violet-200",
     explain: "The buyer approved the invoice, but the money hasn't arrived yet.",
   },
+  DISPUTED: {
+    label: "Disputed",
+    className: "bg-rose-50 text-rose-700 ring-rose-200",
+    explain: "The buyer has the invoice but questions or disagrees with it (amount, hours, quality).",
+  },
   UNKNOWN: {
     label: "Unknown",
     className: "bg-slate-100 text-slate-600 ring-slate-300",

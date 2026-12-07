@@ -15,6 +15,20 @@
       "when": 1796287332885,
       "tag": "0001_public_supreme_intelligence",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796641755993,
+      "tag": "0002_awesome_fantastic_four",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796649267309,
+      "tag": "0003_secret_talon",
+      "breakpoints": true
     }
   ]
 }

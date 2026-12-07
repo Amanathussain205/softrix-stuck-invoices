@@ -60,7 +60,10 @@ export async function runFullCheck(db: Db, supplierId: string): Promise<StepResu
 
   await run(steps, "Diagnose", async () => {
     const r = await diagnoseInvoices(db, supplierId);
-    return `${r.diagnosed} diagnosed, ${r.needsHuman} need a person, ${r.unchanged} unchanged`;
+    const ai = r.aiUsed > 0 ? `; AI asked about ${r.aiUsed}` : "";
+    const aiErr = r.aiErrors > 0 ? ` (${r.aiErrors} AI errors: ${r.aiError})` : "";
+    const replaced = r.fixesReplaced > 0 ? `; ${r.fixesReplaced} waiting fixes replaced (new evidence)` : "";
+    return `${r.diagnosed} diagnosed, ${r.needsHuman} need a person, ${r.unchanged} unchanged${replaced}${ai}${aiErr}`;
   });
 
   await run(steps, "Prepare fixes", async () => {

@@ -18,6 +18,7 @@ export const FIX_STATUSES = [
   "REJECTED",
   "EXECUTED",
   "FAILED",
+  "SUPERSEDED", // replaced by a newer fix because new evidence changed the cause
 ] as const;
 
 export type FixStatus = (typeof FIX_STATUSES)[number];

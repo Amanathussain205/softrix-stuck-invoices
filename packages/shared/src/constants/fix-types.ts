@@ -7,6 +7,7 @@ export const FIX_TYPES = [
   "ATTACH_DOCUMENT",
   "NUDGE_APPROVER",
   "PAYMENT_REMINDER",
+  "ANSWER_DISPUTE",
 ] as const;
 
 export type FixType = (typeof FIX_TYPES)[number];
@@ -18,5 +19,6 @@ export const CAUSE_TO_FIX: Record<InvoiceCause, FixType | null> = {
   MISSING_DOCUMENT: "ATTACH_DOCUMENT",
   PENDING_APPROVAL: "NUDGE_APPROVER",
   APPROVED_NOT_PAID: "PAYMENT_REMINDER",
+  DISPUTED: "ANSWER_DISPUTE",
   UNKNOWN: null, // a human has to look at it
 };

@@ -64,7 +64,17 @@ function DiagnosisCard({ diagnosis }: { diagnosis: DiagnosisInfo | null }) {
           <CauseBadge cause={diagnosis.cause} />
           <p className="text-sm text-slate-600">{causeInfo[diagnosis.cause].explain}</p>
         </div>
-        <span className="text-xs text-slate-500">Diagnosed {formatDateTime(diagnosis.createdAt)}</span>
+        <span className="flex items-center gap-2 text-xs text-slate-500">
+          <span
+            className={`rounded-full px-2 py-0.5 font-medium ${
+              diagnosis.method === "ai" ? "bg-fuchsia-50 text-fuchsia-700" : "bg-slate-100 text-slate-600"
+            }`}
+            title={diagnosis.method === "ai" ? "The rules were unsure, so an AI model read the evidence" : "Decided by fixed rules"}
+          >
+            {diagnosis.method === "ai" ? "AI" : "Rules"}
+          </span>
+          Diagnosed {formatDateTime(diagnosis.createdAt)}
+        </span>
       </div>
 
       <div className="mt-4">
@@ -84,6 +94,8 @@ function DiagnosisCard({ diagnosis }: { diagnosis: DiagnosisInfo | null }) {
           </p>
         )}
       </div>
+
+      {diagnosis.reason && <p className="mt-3 text-sm text-slate-700">{diagnosis.reason}</p>}
 
       {diagnosis.citedText.length > 0 && (
         <div className="mt-4">

@@ -88,3 +88,23 @@ test("quotes prefer the specific sentence over a short status line", () => {
   ]);
   assert.equal(r.citedText[0], "Rejected by buyer because the PO number is missing on the invoice.");
 });
+
+test("questions about the invoice → DISPUTED (the buyer clearly has it)", () => {
+  const r = diagnoseWithRules([
+    email("Before we can process invoice 1012, our finance team has a few questions about the hours billed. Can you send a breakdown?"),
+  ]);
+  assert.equal(r.cause, "DISPUTED");
+  assert.match(r.citedText[0], /questions about the hours billed/);
+});
+
+test("a newer dispute email beats an older 'not found' status", () => {
+  const r = diagnoseWithRules([
+    { id: "a", summary: "Ariba (demo data): invoice 1012 not found", excerpt: "No record of invoice 1012 in the buyer's Ariba account.", occurredAt: new Date(Date.now() - 5 * 86400000) },
+    email("We have a discrepancy on invoice 1012: the hours don't match our records.", 1),
+  ]);
+  assert.equal(r.cause, "DISPUTED");
+});
+
+test("'disputed' is no longer read as a plain rejection", () => {
+  assert.equal(diagnoseWithRules([email("The buyer disputed the amount on invoice 1060.")]).cause, "DISPUTED");
+});

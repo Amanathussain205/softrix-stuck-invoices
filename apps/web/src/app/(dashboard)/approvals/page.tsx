@@ -7,7 +7,7 @@ import { apiFetch, type FixPayload, type FixRow, type PrepareResult } from "@/li
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { CauseBadge } from "@/components/ui/CauseBadge";
+import { CauseBadge, causeInfo } from "@/components/ui/CauseBadge";
 import { EmptyState, ErrorBox, Loading, PageHeader } from "@/components/ui/States";
 
 type Tab = "WAITING" | "TODO" | "HISTORY";
@@ -18,7 +18,15 @@ const fixStatusInfo: Record<string, { label: string; className: string }> = {
   EXECUTED: { label: "Done", className: "bg-emerald-50 text-emerald-700" },
   REJECTED: { label: "Rejected", className: "bg-slate-100 text-slate-600" },
   FAILED: { label: "Failed", className: "bg-red-50 text-red-700" },
+  SUPERSEDED: { label: "Replaced", className: "bg-slate-100 text-slate-500" },
 };
+
+// "…changed the cause to APPROVED_NOT_PAID" → "…changed the cause to “Approved, not paid”"
+function readableReason(text: string): string {
+  return text.replace(/\b[A-Z][A-Z_]{3,}\b/g, (code) =>
+    code in causeInfo ? `“${causeInfo[code as keyof typeof causeInfo].label}”` : code,
+  );
+}
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -161,6 +169,10 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
             <pre className="mt-3 whitespace-pre-wrap font-sans text-slate-700">{email.body}</pre>
           </div>
         </details>
+      )}
+
+      {fix.status === "SUPERSEDED" && fix.error && (
+        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">{readableReason(fix.error)}</p>
       )}
 
       {p.outcome && (

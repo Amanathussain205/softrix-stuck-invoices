@@ -164,6 +164,8 @@ export function invoicesRouter(db: Db): Router {
             citedText: d.citedText,
             evidenceIds: d.evidenceIds,
             createdAt: d.createdAt,
+            method: d.method,
+            reason: d.reason,
             threshold: confidenceThreshold(),
           }
         : null;

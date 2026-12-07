@@ -53,6 +53,10 @@ export interface DiagnoseResult {
   diagnosed: number;
   needsHuman: number;
   unchanged: number;
+  aiUsed: number;
+  aiErrors: number;
+  aiError?: string;
+  fixesReplaced: number;
 }
 
 export interface EvidenceItem {
@@ -70,6 +74,8 @@ export interface DiagnosisInfo {
   citedText: string[];
   evidenceIds: string[];
   createdAt: string;
+  method: "rules" | "ai"; // decided by fixed rules or by the AI
+  reason: string | null; // AI's one-line explanation
   threshold: number; // below this, a person has to look at it
 }
 

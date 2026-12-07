@@ -36,14 +36,22 @@ const RULES: Rule[] = [
     cause: "REJECTED_IN_ARIBA",
     confidence: 0.9,
     all: [
-      /\b(rejected|declined|disputed|returned)\b/i,
+      /\b(rejected|declined|returned)\b/i,
       /\b(po|purchase order|amount|price|quantity|mismatch|incorrect|wrong|invalid|missing)\b/i,
     ],
   },
   {
     cause: "REJECTED_IN_ARIBA",
     confidence: 0.8,
-    all: [/\b(rejected|declined|disputed)\b/i],
+    all: [/\b(rejected|declined)\b/i],
+  },
+  {
+    // The buyer has the invoice but questions or disagrees with it.
+    cause: "DISPUTED",
+    confidence: 0.8,
+    all: [
+      /\b(disput\w*|discrepanc\w*|question(s)? (about|regarding|on)|clarif\w*|breakdown|overbill\w*|overcharg\w*|(do(es)?n't|do(es)? not) (match|agree)|not what we (ordered|agreed))\b/i,
+    ],
   },
   {
     cause: "MISSING_DOCUMENT",
@@ -80,9 +88,13 @@ const RULES: Rule[] = [
 ];
 
 // Split text into sentences, so we can quote just the part that matters.
+// Emails often wrap long lines, so a single line break is just a space;
+// only a blank line (new paragraph) or end punctuation ends a sentence.
 function sentences(text: string): string[] {
   return text
-    .split(/(?<=[.!?])\s+|\n+/)
+    .replace(/\r/g, "")
+    .replace(/([^\n])\n(?!\n)/g, "$1 ")
+    .split(/(?<=[.!?])\s+|\n{2,}/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -136,7 +148,16 @@ export function diagnoseWithRules(items: RuleEvidence[]): RuleResult {
 
   const winner = matches[0];
   const agreeing = matches.filter((m) => m.rule.cause === winner.rule.cause);
-  const confidence = Math.min(0.95, winner.rule.confidence + 0.05 * (agreeing.length - 1));
+  let confidence = Math.min(0.95, winner.rule.confidence + 0.05 * (agreeing.length - 1));
+
+  // Something newer arrived that the rules can't read (e.g. "we have questions
+  // about this invoice"). The older clear message may be out of date, so be less
+  // sure: below the threshold the AI (or a person) takes a look.
+  const winnerTime = winner.item.occurredAt?.getTime() ?? 0;
+  const newerUnclear = items.some(
+    (e) => (e.occurredAt?.getTime() ?? 0) > winnerTime && !matches.some((m) => m.item.id === e.id),
+  );
+  if (newerUnclear) confidence -= 0.2;
 
   return {
     cause: winner.rule.cause,

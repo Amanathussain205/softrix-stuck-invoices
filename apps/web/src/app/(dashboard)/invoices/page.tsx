@@ -22,8 +22,10 @@ export default function InvoicesPage() {
     setMessage(null);
     try {
       const r = await apiFetch<DiagnoseResult>("/invoices/diagnose", { method: "POST" });
+      const ai = r.aiUsed > 0 ? ` AI asked about ${r.aiUsed}.` : "";
+      const aiErr = r.aiErrors > 0 ? ` ${r.aiErrors} AI errors: ${r.aiError}` : "";
       setMessage(
-        `Checked ${r.invoicesChecked} invoices: ${r.diagnosed} diagnosed, ${r.needsHuman} need a person, ${r.unchanged} unchanged.`,
+        `Checked ${r.invoicesChecked} invoices: ${r.diagnosed} diagnosed, ${r.needsHuman} need a person, ${r.unchanged} unchanged.${ai}${aiErr}`,
       );
       await reload();
     } catch (err) {

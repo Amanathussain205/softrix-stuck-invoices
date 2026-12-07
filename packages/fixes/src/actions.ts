@@ -149,6 +149,7 @@ const STATUS_WORDS: Record<FixStatusValue, string> = {
   EXECUTED: "already done",
   REJECTED: "already rejected",
   FAILED: "marked as failed",
+  SUPERSEDED: "replaced by a newer fix",
 };
 
 async function loadFix(db: Db, supplierId: string, fixId: string, expected: FixStatusValue) {

@@ -137,6 +137,33 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
     },
   }),
 
+  ANSWER_DISPUTE: (ctx) => {
+    const question = ctx.citedText[0];
+    return {
+      type: "ANSWER_DISPUTE",
+      summary: `Answer ${ctx.customerName}'s question about invoice ${ctx.invoiceNumber} so they can process it.`,
+      payload: {
+        steps: [
+          "Read the buyer's question below",
+          "Prepare what they asked for (for example a breakdown of hours, timesheets or delivery proof)",
+          "Send the email below with those details attached",
+        ],
+        needsFromSupplier: "The details or documents the buyer asked for",
+        email: {
+          to: ctx.customerEmail,
+          subject: `Re: invoice ${ctx.invoiceNumber}`,
+          body:
+            `Hello ${ctx.customerName} team,\n\n` +
+            `Thank you for your message about ${ref(ctx)}.` +
+            (question ? ` You asked: "${question}"\n\n` : "\n\n") +
+            `Please find the requested details attached. If anything is still unclear, let us know and we will ` +
+            `sort it out quickly so the invoice can be processed. It is now ${ctx.daysOverdue} days past its due date.` +
+            signOff(ctx),
+        },
+      },
+    };
+  },
+
   PAYMENT_REMINDER: (ctx) => ({
     type: "PAYMENT_REMINDER",
     summary: `Ask ${ctx.customerName} for the payment date — invoice ${ctx.invoiceNumber} is approved but unpaid.`,
