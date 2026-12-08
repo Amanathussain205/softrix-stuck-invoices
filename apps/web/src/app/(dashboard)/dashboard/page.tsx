@@ -20,6 +20,8 @@ import { CauseBadge, causeInfo } from "@/components/ui/CauseBadge";
 import { EmptyState, ErrorBox, PageHeader, SectionTitle, Skeleton } from "@/components/ui/States";
 import { InvoiceTable } from "@/components/invoices/InvoiceTable";
 import { useToast } from "@/components/ui/Toast";
+import { CountUp, RiseText } from "@/components/ui/Motion";
+import { useEntrance } from "@/lib/motion";
 
 // The road every overdue invoice travels, from found to paid.
 const STAGES: { key: string; label: string; hint: string; statuses: InvoiceStatus[]; color: string; text: string }[] = [
@@ -79,25 +81,37 @@ function MoneyRoute({ summary }: { summary: InvoiceSummary }) {
   const paid = stages.find((st) => st.key === "paid")!;
 
   return (
-    <section aria-labelledby="route-title" className="rounded-2xl border border-line bg-surface p-6 shadow-card sm:p-8">
-      <h2 id="route-title" className="max-w-3xl text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[34px]">
+    <section
+      data-enter="route-card"
+      aria-labelledby="route-title"
+      className="rounded-2xl border border-line bg-surface p-6 shadow-card sm:p-8"
+    >
+      <h2
+        id="route-title"
+        data-rise="route-title"
+        className="max-w-3xl text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[34px]"
+      >
         {stuckCount === 0 ? (
-          <>Nothing is stuck right now.</>
+          <RiseText text="Nothing is stuck right now." />
         ) : (
           <>
-            <span className="num">{formatMoneyShort(stuckTotal)}</span> is still owed to you on{" "}
-            {plural(stuckCount, "invoice")}.
+            <span className="-mb-[0.14em] inline-block overflow-hidden pb-[0.14em] align-bottom">
+              <span data-rise-word className="num inline-block">
+                <CountUp value={stuckTotal} format={formatMoneyShort} delay={260} duration={1300} />
+              </span>
+            </span>{" "}
+            <RiseText text={`is still owed to you on ${plural(stuckCount, "invoice")}.`} />
           </>
         )}
       </h2>
-      <p className="mt-2 text-ink-2">
+      <p data-enter="route-sub" className="mt-2 text-ink-2">
         <span className="num font-medium text-ok">{formatMoney(paid.total)}</span> has been paid so far, out of{" "}
         <span className="num">{formatMoney(all)}</span> that was overdue.
       </p>
 
       {all > 0 && (
         <div
-          className="mt-7 flex h-4 w-full origin-left gap-[3px] overflow-hidden rounded-full [animation:route-grow_700ms_cubic-bezier(.2,.8,.2,1)]"
+          className="mt-7 flex h-4 w-full gap-[3px] overflow-hidden rounded-full"
           role="img"
           aria-label={stages.map((st) => `${st.label}: ${formatMoney(st.total)}`).join(", ")}
         >
@@ -106,6 +120,7 @@ function MoneyRoute({ summary }: { summary: InvoiceSummary }) {
             .map((st) => (
               <div
                 key={st.key}
+                data-enter="route-seg"
                 className={`${st.color} h-full first:rounded-l-full last:rounded-r-full`}
                 style={{ width: `${Math.max(1.5, (st.total / all) * 100)}%` }}
                 title={`${st.label}: ${formatMoney(st.total)}`}
@@ -116,7 +131,7 @@ function MoneyRoute({ summary }: { summary: InvoiceSummary }) {
 
       <ol className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
         {stages.map((st) => (
-          <li key={st.key}>
+          <li key={st.key} data-enter="route-stop">
             <Link
               href={`/invoices?stage=${st.key}`}
               className="group block rounded-lg outline-offset-4"
@@ -150,7 +165,7 @@ function WaitingForYou({ fixes }: { fixes: FixRow[] }) {
     <Card className="p-0">
       <ul className="divide-y divide-line">
         {fixes.slice(0, 5).map((f) => (
-          <li key={f.id}>
+          <li key={f.id} data-enter="side-item">
             <Link href="/approvals" className="flex items-start gap-3 px-5 py-4 transition-colors hover:bg-surface-2">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -186,7 +201,7 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
           {data.stuckByCause.map((c) => {
             const label = c.cause === "NOT_DIAGNOSED" ? "Not diagnosed yet" : causeInfo[c.cause].label;
             return (
-              <li key={c.cause}>
+              <li key={c.cause} data-enter="side-item">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="text-ink-2">
                     {label} <span className="num text-ink-3">({c.count})</span>
@@ -194,7 +209,7 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
                   <span className="num font-medium">{formatMoney(c.total)}</span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-bg">
-                  <div className="h-full rounded-full bg-warn" style={{ width: `${Math.max(2, (c.total / biggest) * 100)}%` }} />
+                  <div data-enter="bar" className="h-full rounded-full bg-warn" style={{ width: `${Math.max(2, (c.total / biggest) * 100)}%` }} />
                 </div>
               </li>
             );
@@ -202,7 +217,7 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
         </ul>
       )}
 
-      <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-line pt-5 text-sm">
+      <dl data-enter="stats" className="mt-6 grid grid-cols-3 gap-3 border-t border-line pt-5 text-sm">
         <div>
           <dt className="text-ink-3">Recovery rate</dt>
           <dd className="num mt-0.5 text-lg font-semibold">{rate}</dd>
@@ -231,6 +246,37 @@ export default function DashboardPage() {
   const [running, setRunning] = useState(false);
   const [steps, setSteps] = useState<PipelineStep[] | null>(null);
 
+  // Entrance, after the MotionSites "Autonomous Ops" triptych: the money route arrives first and
+  // assembles itself, then the side cards lift in and uncover, then the quiet details.
+  const ready = !!(summary.data && all.data && recovery.data && waiting.data);
+  const { ref, entering } = useEntrance<HTMLDivElement>(ready, (tl, root) => {
+    const $ = (s: string) => root.querySelector(s);
+    const $$ = (s: string) => [...root.querySelectorAll(s)];
+
+    tl.settle($("[data-enter='header']"), 0, 8, 560);
+
+    // 1. the primary card: surface, statement, then the route fills left to right like money moving along it
+    tl.lift($("[data-enter='route-card']"), 60, 18, 960);
+    tl.rise($("[data-rise='route-title']"), 200, 900, 80);
+    tl.settle($("[data-enter='route-sub']"), 420, 8, 600);
+    $$("[data-enter='route-seg']").forEach((el, i) => tl.grow(el, 520 + i * 150, 680));
+    $$("[data-enter='route-stop']").forEach((el, i) => tl.settle(el, 580 + i * 90, 10, 560));
+
+    // 2. the side cards lift in beside it, their contents uncovered from the top
+    $$("[data-enter='section-title']").forEach((el, i) => tl.presence(el, 720 + i * 60));
+    $$("[data-enter='side-card']").forEach((el, i) => {
+      tl.lift(el, 760 + i * 90, 22, 900);
+      tl.wipe(el.firstElementChild, 900 + i * 90, 700);
+    });
+    $$("[data-enter='side-item']").forEach((el, i) => tl.settle(el, 960 + Math.min(i, 10) * 55, 8, 520));
+    $$("[data-enter='bar']").forEach((el, i) => tl.grow(el, 1020 + i * 70, 760));
+    tl.presence($("[data-enter='stats']"), 1260);
+
+    // 3. the table settles last, row by row
+    tl.lift($("[data-enter='table']"), 1080, 16, 820);
+    $$("[data-enter='row']").forEach((el, i) => tl.presence(el, 1180 + i * 50, 420));
+  });
+
   async function runFullCheck() {
     setRunning(true);
     setSteps(null);
@@ -254,7 +300,8 @@ export default function DashboardPage() {
   const open = (all.data ?? []).filter((r) => r.status !== "RESOLVED");
 
   return (
-    <>
+    <div ref={ref} className={entering && ready ? "entering" : ""}>
+      <div data-enter="header">
       <PageHeader
         title="Dashboard"
         subtitle="Where your overdue money is, and what needs you next."
@@ -264,6 +311,7 @@ export default function DashboardPage() {
           </Button>
         }
       />
+      </div>
 
       {steps && (
         <Card className="mb-6">
@@ -293,6 +341,7 @@ export default function DashboardPage() {
       <div className="grid gap-x-8 lg:grid-cols-5">
         <div className="lg:col-span-3">
           <SectionTitle
+            enter
             action={
               (waiting.data?.length ?? 0) > 0 && (
                 <Link href="/approvals" className="text-sm font-medium text-ink-2 hover:text-ink">
@@ -303,15 +352,28 @@ export default function DashboardPage() {
           >
             Waiting for your approval
           </SectionTitle>
-          {waiting.data ? <WaitingForYou fixes={waiting.data} /> : <Skeleton className="h-56 rounded-xl" />}
+          {waiting.data ? (
+            <div data-enter="side-card">
+              <WaitingForYou fixes={waiting.data} />
+            </div>
+          ) : (
+            <Skeleton className="h-56 rounded-xl" />
+          )}
         </div>
         <div className="lg:col-span-2">
-          <SectionTitle>Why money is stuck</SectionTitle>
-          {recovery.data ? <WhyStuck data={recovery.data} /> : <Skeleton className="h-56 rounded-xl" />}
+          <SectionTitle enter>Why money is stuck</SectionTitle>
+          {recovery.data ? (
+            <div data-enter="side-card">
+              <WhyStuck data={recovery.data} />
+            </div>
+          ) : (
+            <Skeleton className="h-56 rounded-xl" />
+          )}
         </div>
       </div>
 
       <SectionTitle
+        enter
         action={
           <Link href="/invoices" className="text-sm font-medium text-ink-2 hover:text-ink">
             All invoices
@@ -322,7 +384,9 @@ export default function DashboardPage() {
       </SectionTitle>
       {all.data ? (
         open.length > 0 ? (
-          <InvoiceTable rows={[...open].sort((a, b) => b.daysOverdue - a.daysOverdue).slice(0, 6)} />
+          <div data-enter="table">
+            <InvoiceTable enterRows rows={[...open].sort((a, b) => b.daysOverdue - a.daysOverdue).slice(0, 6)} />
+          </div>
         ) : (
           <EmptyState
             icon="invoice"
@@ -339,6 +403,6 @@ export default function DashboardPage() {
       ) : (
         <Skeleton className="h-64 rounded-xl" />
       )}
-    </>
+    </div>
   );
 }

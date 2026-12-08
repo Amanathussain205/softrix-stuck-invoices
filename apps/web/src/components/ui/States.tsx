@@ -77,9 +77,17 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 }
 
 // A section heading inside a page.
-export function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+export function SectionTitle({
+  children,
+  action,
+  enter = false,
+}: {
+  children: React.ReactNode;
+  action?: React.ReactNode;
+  enter?: boolean; // part of a page entrance
+}) {
   return (
-    <div className="mb-3 mt-10 flex items-baseline justify-between gap-3">
+    <div className="mb-3 mt-10 flex items-baseline justify-between gap-3" {...(enter ? { "data-enter": "section-title" } : {})}>
       <h2 className="text-[17px] font-semibold">{children}</h2>
       {action}
     </div>

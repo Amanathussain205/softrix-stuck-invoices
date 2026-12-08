@@ -52,11 +52,14 @@ export function InvoiceTable({
   rows,
   sort,
   onSort,
+  enterRows = false,
 }: {
   rows: InvoiceRow[];
   sort?: { key: SortKey; desc: boolean };
   onSort?: (k: SortKey) => void;
+  enterRows?: boolean; // mark rows for a page entrance (dashboard)
 }) {
+  const enter = enterRows ? { "data-enter": "row" } : {};
   const router = useRouter();
 
   return (
@@ -78,6 +81,7 @@ export function InvoiceTable({
             {rows.map((row) => (
               <tr
                 key={row.id}
+                {...enter}
                 onClick={() => router.push(`/invoices/${row.id}`)}
                 className="cursor-pointer transition-colors hover:bg-surface-2"
               >
@@ -110,7 +114,7 @@ export function InvoiceTable({
 
       <ul className="space-y-2 md:hidden">
         {rows.map((row) => (
-          <li key={row.id}>
+          <li key={row.id} {...enter}>
             <Link
               href={`/invoices/${row.id}`}
               className="block rounded-xl border border-line bg-surface p-4 shadow-card active:bg-surface-2"

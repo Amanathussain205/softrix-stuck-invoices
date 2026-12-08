@@ -179,3 +179,144 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------------
+   Entrance pre-roll. While a page's entrance hasn't started, its
+   [data-enter] parts are hidden so nothing flashes. If scripts never
+   run, a CSS safety net shows them after 3s.
+   ------------------------------------------------------------------ */
+@keyframes enter-failsafe {
+  to {
+    opacity: 1;
+  }
+}
+.entering [data-enter] {
+  opacity: 0;
+  animation: enter-failsafe 0.01s linear 3s forwards;
+}
+.entering [data-rise-word] {
+  transform: translateY(115%);
+  animation: rise-failsafe 0.01s linear 3s forwards;
+}
+@keyframes rise-failsafe {
+  to {
+    transform: none;
+  }
+}
+
+/* Login brand panel: a warm-green glow over the panel breathes, a cool blue haze drifts. */
+.brand-glow {
+  isolation: isolate;
+}
+.brand-glow::before,
+.brand-glow::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.brand-glow::before {
+  right: -18%;
+  top: -12%;
+  width: 78%;
+  height: 62%;
+  background: radial-gradient(closest-side, rgb(86 201 149 / 0.34), rgb(86 201 149 / 0.1) 55%, transparent);
+  filter: blur(8px);
+  animation: bloom 5.5s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+.brand-glow::after {
+  left: -20%;
+  bottom: -18%;
+  width: 120%;
+  height: 60%;
+  background: radial-gradient(closest-side, rgb(110 140 255 / 0.26), transparent);
+  animation: drift 9s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@keyframes bloom {
+  from {
+    opacity: 0.4;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+@keyframes drift {
+  from {
+    opacity: 0.45;
+    transform: translate3d(-6%, 2%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(6%, -3%, 0);
+  }
+}
+
+/* The signature loop: one invoice travels down the route and lands on "Paid". */
+@keyframes travel {
+  0% {
+    top: 0%;
+    opacity: 0;
+    background: #c9d4ff;
+  }
+  8% {
+    opacity: 1;
+  }
+  80% {
+    top: 100%;
+    opacity: 1;
+    background: #c9d4ff;
+  }
+  86% {
+    top: 100%;
+    background: #56c995;
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    background: #56c995;
+    opacity: 0;
+  }
+}
+@keyframes paid-ring {
+  0%,
+  80% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  84% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+.route-traveller {
+  animation: travel 4.8s cubic-bezier(0.55, 0, 0.35, 1) 1.6s infinite both;
+}
+.route-ring {
+  animation: paid-ring 4.8s cubic-bezier(0.2, 0.7, 0.3, 1) 1.6s infinite both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entering [data-enter] {
+    opacity: 1;
+    animation: none;
+  }
+  .entering [data-rise-word] {
+    transform: none;
+    animation: none;
+  }
+  .brand-glow::before,
+  .brand-glow::after,
+  .route-traveller,
+  .route-ring {
+    animation: none !important;
+  }
+  .route-traveller,
+  .route-ring {
+    display: none;
+  }
+}
