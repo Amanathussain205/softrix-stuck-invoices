@@ -9,3 +9,4 @@ storage/
 .vscode/
 *.tsbuildinfo
 next-env.d.ts
+.env.production

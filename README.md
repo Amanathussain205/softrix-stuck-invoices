@@ -34,3 +34,7 @@ docs/         Architecture, decisions, Ariba portal notes, interview notes
 | 4. Prepare fix | `packages/fixes` |
 | 5. Supplier approves | `apps/web/src/app/(dashboard)/approvals` + `apps/api/src/routes/fixes` |
 | 6. Act and track | `apps/worker/src/jobs/execute-fix`, `recheck-status` |
+
+## Deployment
+
+See [docs/deployment.md](docs/deployment.md): one server, Docker, automatic HTTPS.

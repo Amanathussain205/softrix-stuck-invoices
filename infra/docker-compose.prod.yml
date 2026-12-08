@@ -1,0 +1,79 @@
+# Production: everything on one server, HTTPS by Caddy.
+# Start (from the repo root):  npm run prod:up
+# Settings come from .env.production (copy .env.production.example).
+name: softrix
+
+x-app-env: &app-env
+  env_file: ../.env.production
+  environment:
+    DATABASE_URL: postgres://softrix:${POSTGRES_PASSWORD}@postgres:5432/softrix
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: softrix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: softrix
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softrix -d softrix"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Runs the database migrations once on every start, then stops.
+  migrate:
+    <<: *app-env
+    build: { context: .., target: migrate }
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app-env
+    build: { context: .., target: api }
+    restart: unless-stopped
+    volumes: ["documents:/app/storage/documents"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    <<: *app-env
+    build: { context: .., target: worker }
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build:
+      context: ..
+      target: web
+      args: { API_URL: "http://api:4000" }
+    restart: unless-stopped
+    depends_on: [api]
+
+  # The only part reachable from the internet. Gets and renews the HTTPS certificate by itself.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.production}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  documents:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,5 @@
+# Everything goes to the dashboard; it forwards /api/... to the API inside the server.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:3000
+}

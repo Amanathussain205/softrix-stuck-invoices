@@ -6,6 +6,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "set-password": "tsx src/scripts/set-password.ts",
+    "create-supplier": "tsx src/scripts/create-supplier.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
