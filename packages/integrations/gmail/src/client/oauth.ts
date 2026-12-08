@@ -3,8 +3,11 @@ import { GoogleConfig } from "./config";
 const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
-// Read-only: the app can search and read emails, but never send, change or delete them.
+// Read: the app searches and reads emails about invoices.
 export const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+// Compose: the app saves ready-made emails as drafts. Google has no "drafts only" permission,
+// so this one would also allow sending, but our code only ever creates drafts; the supplier presses Send.
+export const GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
 
 // What we keep (encrypted) for a connected Gmail account.
 export interface GoogleTokens {
@@ -12,12 +15,14 @@ export interface GoogleTokens {
   refreshToken: string;
   email: string;
   accessTokenExpiresAt: string; // ISO time
+  scopes?: string; // permissions Google granted, space separated (missing on older connections)
 }
 
 interface TokenResponse {
   access_token: string;
   expires_in: number;
   refresh_token?: string; // only sent on first consent
+  scope?: string; // permissions actually granted
 }
 
 export function buildGoogleAuthorizeUrl(config: GoogleConfig, state: string): string {
@@ -25,7 +30,8 @@ export function buildGoogleAuthorizeUrl(config: GoogleConfig, state: string): st
     client_id: config.clientId,
     redirect_uri: config.redirectUri,
     response_type: "code",
-    scope: GMAIL_READONLY_SCOPE,
+    scope: `${GMAIL_READONLY_SCOPE} ${GMAIL_COMPOSE_SCOPE}`,
+    include_granted_scopes: "true",
     access_type: "offline", // gives us a refresh token, so the daily job works without the user
     prompt: "consent", // always show the consent screen, so a refresh token is always sent
     state,
@@ -73,6 +79,7 @@ export async function exchangeGoogleCode(config: GoogleConfig, code: string): Pr
     refreshToken: data.refresh_token,
     email: await fetchEmailAddress(data.access_token),
     accessTokenExpiresAt: new Date(Date.now() + data.expires_in * 1000).toISOString(),
+    scopes: data.scope,
   };
 }
 
@@ -90,7 +97,13 @@ export async function refreshGoogleTokens(config: GoogleConfig, tokens: GoogleTo
     accessToken: data.access_token,
     refreshToken: data.refresh_token ?? tokens.refreshToken,
     accessTokenExpiresAt: new Date(Date.now() + data.expires_in * 1000).toISOString(),
+    scopes: data.scope ?? tokens.scopes,
   };
+}
+
+// Can this connection save drafts? Unknown (older connection) counts as "try it".
+export function canComposeDrafts(tokens: GoogleTokens): boolean {
+  return tokens.scopes === undefined || tokens.scopes.split(" ").includes(GMAIL_COMPOSE_SCOPE);
 }
 
 export function googleTokenExpiresSoon(tokens: GoogleTokens, withinMs = 5 * 60 * 1000): boolean {

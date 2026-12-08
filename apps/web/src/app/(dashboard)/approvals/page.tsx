@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
-import { apiFetch, type FixPayload, type FixRow, type PrepareResult } from "@/lib/api";
+import { apiFetch, type FixPayload, type FixRow, type GmailDraftInfo, type PrepareResult } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -115,6 +115,58 @@ function EditFixForm({ fix, onSaved, onCancel }: { fix: FixRow; onSaved: () => v
           Cancel
         </Button>
       </div>
+    </div>
+  );
+}
+
+// "Create Gmail draft": puts the email in the supplier's Gmail Drafts folder, ready to check and send.
+function GmailDraftButton({ fixId, existing }: { fixId: string; existing?: GmailDraftInfo }) {
+  const [draft, setDraft] = useState<GmailDraftInfo | undefined>(existing);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      setDraft(await apiFetch<GmailDraftInfo>(`/fixes/${fixId}/gmail-draft`, { method: "POST" }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the draft");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const draftsUrl = draft ? `https://mail.google.com/mail/?authuser=${encodeURIComponent(draft.account)}#drafts` : "";
+
+  return (
+    <div className="mt-3 text-sm">
+      {draft ? (
+        <p className="text-emerald-700">
+          Draft saved in Gmail ({draft.account}) {formatDateTime(draft.createdAt)} ·{" "}
+          <a href={draftsUrl} target="_blank" rel="noreferrer" className="font-medium text-blue-600 hover:underline">
+            Open Gmail drafts ↗
+          </a>{" "}
+          ·{" "}
+          <button onClick={create} disabled={busy} className="text-slate-500 hover:underline">
+            {busy ? "Saving…" : "Save again"}
+          </button>
+        </p>
+      ) : (
+        <Button variant="secondary" onClick={create} disabled={busy}>
+          {busy ? "Saving draft…" : "Create Gmail draft"}
+        </Button>
+      )}
+      {error && (
+        <p className="mt-2 text-red-600">
+          {error}{" "}
+          {/connect/i.test(error) && (
+            <Link href="/connections" className="font-medium text-blue-600 hover:underline">
+              Go to Connections →
+            </Link>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -261,6 +313,7 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
             </div>
             <pre className="mt-3 whitespace-pre-wrap font-sans text-slate-700">{email.body}</pre>
           </div>
+          {todo && <GmailDraftButton fixId={fix.id} existing={p.gmailDraft} />}
         </details>
       )}
 

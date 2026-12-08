@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { and, desc, eq } from "drizzle-orm";
 import { FIX_STATUSES, FixStatus } from "@softrix/shared";
-import { Db, fixes, invoices, customers, diagnoses } from "@softrix/db";
+import { Db, fixes, invoices, customers, diagnoses, auditLog } from "@softrix/db";
+import { createGmailDraft } from "@softrix/gmail";
 import { approveFix, completeFix, editFix, prepareFixes, rejectFix, updateFixProgress } from "@softrix/fixes";
 import { getCurrentSupplier } from "../../services/current-supplier";
 
@@ -76,6 +77,50 @@ export function fixesRouter(db: Db): Router {
     try {
       const supplier = await getCurrentSupplier(db);
       res.json(await editFix(db, supplier.id, req.params.id, req.body));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Save the fix's buyer email as a draft in the supplier's Gmail (never sent from here).
+  // Only for approved fixes, so nothing happens before the supplier says yes.
+  router.post("/:id/gmail-draft", async (req, res, next) => {
+    try {
+      const supplier = await getCurrentSupplier(db);
+      const [row] = await db
+        .select({ fix: fixes, invoiceNumber: invoices.invoiceNumber })
+        .from(fixes)
+        .innerJoin(invoices, eq(fixes.invoiceId, invoices.id))
+        .where(and(eq(fixes.id, req.params.id), eq(invoices.supplierId, supplier.id)));
+      if (!row) {
+        res.status(404).json({ error: "Fix not found" });
+        return;
+      }
+      if (row.fix.status !== "APPROVED") {
+        res.status(409).json({ error: "Approve the fix first. Drafts are made for fixes on your to-do list." });
+        return;
+      }
+      const payload = (row.fix.payload ?? {}) as Record<string, unknown>;
+      const email = payload.email as { to: string | null; subject: string; body: string } | undefined;
+      if (!email) {
+        res.status(409).json({ error: "This fix has no email to save." });
+        return;
+      }
+
+      const draft = await createGmailDraft(db, supplier.id, email);
+      const gmailDraft = { id: draft.draftId, account: draft.gmailAccount, createdAt: new Date().toISOString() };
+      await db
+        .update(fixes)
+        .set({ payload: { ...payload, gmailDraft } })
+        .where(and(eq(fixes.id, row.fix.id), eq(fixes.status, "APPROVED")));
+      await db.insert(auditLog).values({
+        supplierId: supplier.id,
+        invoiceId: row.fix.invoiceId,
+        actor: "SUPPLIER_USER",
+        action: "GMAIL_DRAFT_CREATED",
+        details: { fixId: row.fix.id, invoiceNumber: row.invoiceNumber, to: email.to, account: draft.gmailAccount },
+      });
+      res.json(gmailDraft);
     } catch (err) {
       next(err);
     }

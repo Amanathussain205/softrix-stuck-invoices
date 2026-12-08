@@ -130,12 +130,19 @@ export interface EmailDraft {
   body: string;
 }
 
+export interface GmailDraftInfo {
+  id: string;
+  account: string; // the Gmail address it was saved in
+  createdAt: string;
+}
+
 export interface FixPayload {
   steps?: string[];
   email?: EmailDraft;
   needsFromSupplier?: string;
   doneSteps?: number[]; // checklist steps ticked so far (approved fixes)
   editedAt?: string; // when you last changed it before approving
+  gmailDraft?: GmailDraftInfo; // last draft saved in Gmail for this fix
   outcome?: { mode: string; message: string; executedAt: string };
 }
 

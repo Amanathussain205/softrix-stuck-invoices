@@ -49,7 +49,7 @@ const PROVIDERS: ProviderInfo[] = [
   {
     provider: "GOOGLE",
     name: "Gmail",
-    description: "Reads emails from buyers about rejected or delayed invoices. Read-only: it can never send or delete.",
+    description: "Reads emails from buyers about rejected or delayed invoices, and saves ready-made replies as drafts. It never sends or deletes: you press Send in Gmail.",
     accountLabel: "Inbox",
     connectUrl: GMAIL_CONNECT_URL,
     connectText: "Connect Gmail",
