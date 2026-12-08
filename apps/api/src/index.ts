@@ -9,18 +9,28 @@ import { auditRouter } from "./routes/audit";
 import { fixesRouter } from "./routes/fixes";
 import { pipelineRouter } from "./routes/pipeline";
 import { documentsRouter } from "./routes/documents";
+import { sessionRouter } from "./routes/auth/session";
+import { requireLogin } from "./services/session";
 
 const db = createDb();
 const app = express();
-// Uploads carry the file in the body, so this route reads its own (bigger) JSON body
-// and is mounted before the 100 KB limit below.
-app.use("/documents", documentsRouter(db));
-app.use(express.json());
+app.set("trust proxy", 1); // behind the Next.js proxy / a host's load balancer: use the real visitor address
+
+// JSON bodies are read before the login check. Uploads carry the file in the body,
+// so /documents may send up to 8 MB; everything else keeps the 100 KB default.
+const smallJson = express.json();
+const uploadJson = express.json({ limit: "8mb" });
+app.use((req, res, next) => (req.path.startsWith("/documents") ? uploadJson : smallJson)(req, res, next));
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
+// Log in / log out work without a session; every route below needs one.
+app.use("/auth/session", sessionRouter(db));
+app.use(requireLogin);
+
+app.use("/documents", documentsRouter(db));
 app.use("/auth/quickbooks", quickbooksAuthRouter(db));
 app.use("/auth/google", googleAuthRouter(db));
 app.use("/connections", connectionsRouter(db));

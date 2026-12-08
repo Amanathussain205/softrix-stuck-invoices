@@ -18,7 +18,9 @@
     "investigate:gmail": "npm run investigate:gmail -w @softrix/worker",
     "diagnose": "npm run diagnose -w @softrix/worker",
     "pipeline": "npm run pipeline -w @softrix/worker",
-    "scheduler": "npm run scheduler -w @softrix/worker"
+    "scheduler": "npm run scheduler -w @softrix/worker",
+    "db:migrate": "npm run db:migrate -w @softrix/db",
+    "set-password": "npm run set-password -w @softrix/api --"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

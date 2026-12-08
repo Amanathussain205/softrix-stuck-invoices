@@ -187,9 +187,21 @@ export interface AuditRow {
   createdAt: string;
 }
 
+export interface Me {
+  name: string;
+  email: string;
+  loginDisabled: boolean;
+}
+
 // Every request goes to /api/..., which next.config.ts forwards to the API server.
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, { ...init, cache: "no-store" });
+  // Not logged in (or the session expired): go to the login page, then come back here.
+  if (res.status === 401 && !path.startsWith("/auth/session") && typeof window !== "undefined") {
+    const here = window.location.pathname + window.location.search;
+    window.location.href = `/login?next=${encodeURIComponent(here)}`;
+    return new Promise<T>(() => {}); // the page is leaving; never resolve
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error((body as { error?: string }).error ?? `Request failed (${res.status})`);

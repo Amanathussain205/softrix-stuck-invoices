@@ -29,6 +29,13 @@
       "when": 1796649267309,
       "tag": "0003_secret_talon",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796727600000,
+      "tag": "0004_supplier_login",
+      "breakpoints": true
     }
   ]
 }

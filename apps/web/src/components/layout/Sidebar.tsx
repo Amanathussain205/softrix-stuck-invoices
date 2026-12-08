@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useApi } from "@/hooks/useApi";
+import { apiFetch, type Me } from "@/lib/api";
 
 const links = [
   { href: "/dashboard", label: "Dashboard" },
@@ -14,6 +16,12 @@ const links = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const me = useApi<Me>("/auth/session/me");
+
+  async function logout() {
+    await apiFetch("/auth/session/logout", { method: "POST" }).catch(() => undefined);
+    window.location.href = "/login";
+  }
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white">
@@ -37,7 +45,21 @@ export function Sidebar() {
           );
         })}
       </nav>
-      <p className="mt-auto px-5 py-4 text-xs text-slate-400">Demo supplier mode</p>
+      <div className="mt-auto border-t border-slate-100 px-5 py-4 text-xs">
+        {me.data && (
+          <>
+            <p className="truncate font-medium text-slate-700">{me.data.name}</p>
+            <p className="truncate text-slate-400">{me.data.email}</p>
+            {me.data.loginDisabled ? (
+              <p className="mt-2 text-amber-600">Login is turned off (AUTH_DISABLED)</p>
+            ) : (
+              <button onClick={logout} className="mt-2 font-medium text-blue-600 hover:underline">
+                Log out
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </aside>
   );
 }

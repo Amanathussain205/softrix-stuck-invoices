@@ -10,6 +10,7 @@ export const suppliers = pgTable("suppliers", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  passwordHash: text("password_hash"), // scrypt hash for login; null until a password is set
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
