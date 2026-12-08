@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { formatDate, formatDateTime, formatMoney, humanize } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { CauseBadge, causeInfo } from "@/components/ui/CauseBadge";
+import { CauseBadge, causeInfo, readableCauses } from "@/components/ui/CauseBadge";
 import { EmptyState, ErrorBox, Loading } from "@/components/ui/States";
 
 const sourceStyle: Record<EvidenceSource, { label: string; className: string }> = {
@@ -45,6 +45,19 @@ function EvidenceCard({ item, cited }: { item: EvidenceItem; cited: boolean }) {
       )}
     </Card>
   );
+}
+
+// Same words as the Approvals page.
+function fixStatusLabel(status: string, error: string | null): string {
+  if (status === "SUPERSEDED") return error?.startsWith("Not needed") ? "Not needed (paid)" : "Replaced";
+  const labels: Record<string, string> = {
+    PENDING_APPROVAL: "Waiting for approval",
+    APPROVED: "To do",
+    EXECUTED: "Done",
+    REJECTED: "Rejected",
+    FAILED: "Failed",
+  };
+  return labels[status] ?? humanize(status);
 }
 
 const methodBadge: Record<DiagnosisInfo["method"], { label: string; className: string; title: string }> = {
@@ -126,6 +139,8 @@ function CauseControls({
             variant="secondary"
             onClick={() => {
               setChoice(diagnosis?.cause ?? "UNKNOWN");
+              setMessage(null);
+              setError(null);
               setEditing(true);
             }}
             disabled={busy}
@@ -230,7 +245,7 @@ function DiagnosisCard({
         )}
       </div>
 
-      {diagnosis.reason && <p className="mt-3 text-sm text-slate-700">{diagnosis.reason}</p>}
+      {diagnosis.reason && <p className="mt-3 text-sm text-slate-700">{readableCauses(diagnosis.reason)}</p>}
 
       {diagnosis.citedText.length > 0 && (
         <div className="mt-4">
@@ -314,7 +329,7 @@ export default function InvoiceDetailPage() {
                   </p>
                 </div>
                 <Link href="/approvals" className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-200">
-                  {humanize(f.status)}
+                  {fixStatusLabel(f.status, f.error)}
                 </Link>
               </li>
             ))}

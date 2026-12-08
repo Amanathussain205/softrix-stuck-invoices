@@ -120,6 +120,7 @@ export interface InvoiceFixItem {
   type: FixType;
   status: FixStatus;
   summary: string;
+  error: string | null; // why it was replaced or rejected
   createdAt: string;
   executedAt: string | null;
 }

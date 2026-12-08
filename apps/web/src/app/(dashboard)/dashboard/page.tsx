@@ -26,7 +26,7 @@ function RecoverySection({ data }: { data: RecoveryNumbers }) {
     {
       label: "Recovered with the assistant",
       value: formatMoney(data.recoveredAfterFix.total),
-      hint: `${data.recoveredAfterFix.count} invoices paid after a fix was done`,
+      hint: `${data.recoveredAfterFix.count} ${data.recoveredAfterFix.count === 1 ? "invoice" : "invoices"} paid after a fix was done`,
     },
     {
       label: "Recovery rate",
@@ -121,7 +121,7 @@ export default function DashboardPage() {
     { label: "Stuck invoices", value: String(openCount), hint: "Overdue and not yet resolved" },
     { label: "Money stuck", value: formatMoney(openTotal), hint: "Total of open invoices" },
     { label: "Waiting for your approval", value: String(s.AWAITING_APPROVAL.count), hint: "Fixes ready to run" },
-    { label: "Recovered", value: formatMoney(s.RESOLVED.total), hint: `${s.RESOLVED.count} invoices resolved` },
+    { label: "Recovered", value: formatMoney(s.RESOLVED.total), hint: `${s.RESOLVED.count} ${s.RESOLVED.count === 1 ? "invoice" : "invoices"} resolved` },
   ];
 
   const open = (all.data ?? []).filter((r) => r.status !== "RESOLVED");

@@ -268,6 +268,7 @@ export function invoicesRouter(db: Db): Router {
           type: fixes.type,
           status: fixes.status,
           summary: fixes.summary,
+          error: fixes.error,
           createdAt: fixes.createdAt,
           executedAt: fixes.executedAt,
         })

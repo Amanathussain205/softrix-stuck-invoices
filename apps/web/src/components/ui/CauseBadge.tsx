@@ -39,6 +39,13 @@ export const causeInfo: Record<InvoiceCause, { label: string; className: string;
   },
 };
 
+// "…from PENDING_APPROVAL to MISSING_DOCUMENT" → "…from “Pending approval” to “Missing document”"
+export function readableCauses(text: string): string {
+  return text.replace(/\b[A-Z][A-Z_]{3,}\b/g, (code) =>
+    code in causeInfo ? `“${causeInfo[code as InvoiceCause].label}”` : code,
+  );
+}
+
 export function CauseBadge({ cause }: { cause: InvoiceCause | null }) {
   if (!cause) return <span className="text-xs text-slate-400">Not diagnosed</span>;
   const info = causeInfo[cause];
