@@ -1,5 +1,5 @@
-import { and, eq, ne } from "drizzle-orm";
-import { Db, connections, customers, invoices, auditLog } from "@softrix/db";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { Db, connections, customers, invoices, fixes, auditLog } from "@softrix/db";
 import { decryptJson, encryptJson } from "@softrix/security";
 import { qboConfigFromEnv } from "./client/config";
 import { QboTokens, refreshQboTokens, accessTokenExpiresSoon } from "./client/oauth";
@@ -100,6 +100,12 @@ export async function syncQuickbooks(db: Db, supplierId: string): Promise<SyncRe
   const nowPaid = stillOpen.filter((row) => !overdueIds.has(row.qboId));
   for (const row of nowPaid) {
     await db.update(invoices).set({ status: "RESOLVED" }).where(eq(invoices.id, row.id));
+    // The money arrived: fixes still waiting for approval or on the to-do list aren't needed any more.
+    // Without this, approving a leftover fix would move the paid invoice back to "Fix in progress".
+    await db
+      .update(fixes)
+      .set({ status: "SUPERSEDED", error: "Not needed any more: the invoice was paid." })
+      .where(and(eq(fixes.invoiceId, row.id), inArray(fixes.status, ["PENDING_APPROVAL", "APPROVED"])));
   }
 
   // 5. Record what happened.

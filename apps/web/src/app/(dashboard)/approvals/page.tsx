@@ -184,7 +184,11 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
   const allDone = steps.length === 0 || steps.every((_, i) => done.includes(i));
   const email = p.email;
   const emailText = email ? `To: ${email.to ?? ""}\nSubject: ${email.subject}\n\n${email.body}` : "";
-  const status = fixStatusInfo[fix.status];
+  // A fix closed because the invoice got paid is "Not needed", not "Replaced".
+  const status =
+    fix.status === "SUPERSEDED" && fix.error?.startsWith("Not needed")
+      ? { label: "Not needed (paid)", className: "bg-emerald-50 text-emerald-700" }
+      : fixStatusInfo[fix.status];
 
   async function post(path: string, body: unknown = {}) {
     return apiFetch(`/fixes/${fix.id}/${path}`, {

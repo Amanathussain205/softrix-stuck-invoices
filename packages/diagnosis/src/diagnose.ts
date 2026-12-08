@@ -141,14 +141,26 @@ export async function diagnoseInvoices(db: Db, supplierId: string): Promise<Diag
       .limit(1);
 
     // The supplier confirmed or corrected the cause themselves. Keep their decision
-    // until new evidence arrives.
-    if (last?.method === "person" && nothingNewSince(last.createdAt)) {
+    // until new evidence arrives. The one exception is a follow-up: a fix was done long
+    // enough ago and the invoice is still unpaid, so a new fix for the same cause is prepared.
+    const personDecides = last?.method === "person" && nothingNewSince(last.createdAt);
+    if (personDecides && inv.status !== "FIX_IN_PROGRESS") {
       result.unchanged++;
       continue;
     }
 
-    let d: Decision = { ...diagnoseWithRules(items), method: "rules", reason: null };
-    const rulesUnsure = d.cause === "UNKNOWN" || d.confidence < threshold;
+    let d: Decision =
+      personDecides && last
+        ? {
+            cause: last.cause,
+            confidence: last.confidence,
+            citedText: last.citedText,
+            evidenceIds: last.evidenceIds,
+            method: "person",
+            reason: last.reason,
+          }
+        : { ...diagnoseWithRules(items), method: "rules", reason: null };
+    const rulesUnsure = !personDecides && (d.cause === "UNKNOWN" || d.confidence < threshold);
 
     if (rulesUnsure && llm && items.length > 0) {
       if (last?.method === "ai" && nothingNewSince(last.createdAt)) {
