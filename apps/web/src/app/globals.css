@@ -320,3 +320,57 @@ body {
     display: none;
   }
 }
+
+/* A tab's count pops when something lands in it (Approvals). */
+@keyframes count-bump {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(1.5);
+    background: var(--ok);
+    color: #fff;
+  }
+  60% {
+    background: var(--ok);
+    color: #fff;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.count-bump {
+  animation: count-bump 900ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* "+$85.00 paid" rises above the Paid stop and drifts away. */
+@keyframes paid-chip {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.92);
+  }
+  14% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -16px, 0);
+  }
+}
+.paid-chip {
+  animation: paid-chip 2600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .count-bump,
+  .paid-chip {
+    animation: none;
+  }
+  .paid-chip {
+    display: none;
+  }
+}

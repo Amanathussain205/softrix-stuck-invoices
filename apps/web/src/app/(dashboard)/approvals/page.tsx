@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { foldAway } from "@/lib/motion";
 import { announceChange, useApi } from "@/hooks/useApi";
 import { apiFetch, type FixPayload, type FixRow, type GmailDraftInfo, type PrepareResult } from "@/lib/api";
 import { formatDateTime, formatMoney, plural } from "@/lib/format";
@@ -188,7 +189,16 @@ function GmailDraftButton({ fixId, existing }: { fixId: string; existing?: Gmail
   );
 }
 
-function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
+function FixCard({
+  fix,
+  onChanged,
+  onMoved,
+}: {
+  fix: FixRow;
+  onChanged: () => void;
+  onMoved: (to: Tab) => Promise<void>; // the fix left this tab for another one
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const p: FixPayload = fix.payload ?? {};
   const steps = p.steps ?? [];
   const [done, setDone] = useState<number[]>(p.doneSteps ?? []);
@@ -224,8 +234,10 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
       }[kind];
       toast.success(words[0], `Invoice ${fix.invoiceNumber}. ${words[1]}`);
       setRejecting(false);
-      onChanged();
-      announceChange();
+      // The card folds away toward the tab it moves to (To do and History sit to the right),
+      // then the list reloads and that tab's count pops.
+      await foldAway(rootRef.current, 1);
+      await onMoved(kind === "approve" ? "TODO" : "HISTORY");
     } catch (err) {
       toast.error("That didn't work", errorText(err));
       setBusy(null);
@@ -244,6 +256,7 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
   }
 
   return (
+    <div ref={rootRef}>
     <Card as="article" className="p-0">
       <div className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -439,6 +452,7 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
         </label>
       </ConfirmDialog>
     </Card>
+    </div>
   );
 }
 
@@ -450,7 +464,14 @@ export default function ApprovalsPage() {
   const [tab, setTab] = useState<Tab>("WAITING");
   const { data, error, loading, reload } = useApi<FixRow[]>("/fixes");
   const [preparing, setPreparing] = useState(false);
+  const [bump, setBump] = useState<{ tab: Tab; n: number }>({ tab: "WAITING", n: 0 });
   const toast = useToast();
+
+  async function moved(to: Tab) {
+    await reload();
+    setBump((b) => ({ tab: to, n: b.n + 1 }));
+    announceChange();
+  }
 
   async function prepare() {
     setPreparing(true);
@@ -512,7 +533,12 @@ export default function ApprovalsPage() {
             >
               {label}
               {data && (
-                <span className={`num rounded-full px-1.5 text-xs ${active ? "bg-brand text-brand-fg" : "bg-neutral-bg text-ink-2"}`}>
+                <span
+                  key={bump.tab === key ? `bump-${bump.n}` : "count"}
+                  className={`num inline-block rounded-full px-1.5 text-xs ${
+                    active ? "bg-brand text-brand-fg" : "bg-neutral-bg text-ink-2"
+                  } ${bump.tab === key && bump.n > 0 ? "count-bump" : ""}`}
+                >
                   {groups[key].length}
                 </span>
               )}
@@ -530,7 +556,12 @@ export default function ApprovalsPage() {
       )}
       <div className="space-y-4">
         {shown.map((fix) => (
-          <FixCard key={`${fix.id}-${fix.status}-${fix.payload?.editedAt ?? ""}`} fix={fix} onChanged={reload} />
+          <FixCard
+            key={`${fix.id}-${fix.status}-${fix.payload?.editedAt ?? ""}`}
+            fix={fix}
+            onChanged={reload}
+            onMoved={moved}
+          />
         ))}
       </div>
     </>

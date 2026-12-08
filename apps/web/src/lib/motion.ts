@@ -178,3 +178,32 @@ export function useEntrance<T extends HTMLElement>(ready: boolean, build: (tl: T
 
   return { ref, entering };
 }
+
+/**
+ * A card leaves the list: it fades and slides toward where it's going (dir 1 = right, -1 = left),
+ * then the gap closes smoothly so the cards below glide up instead of jumping.
+ * Resolves when done; with reduced motion it resolves at once.
+ */
+export async function foldAway(el: HTMLElement | null, dir: 1 | -1 = 1): Promise<void> {
+  if (!el || !motionAllowed()) return;
+  const height = el.offsetHeight;
+  const marginTop = getComputedStyle(el).marginTop;
+  el.style.overflow = "hidden";
+  el.style.pointerEvents = "none";
+  const away = `translate3d(${dir * 32}px,0,0) scale(.97)`;
+  const anim = el.animate(
+    [
+      { opacity: 1, transform: "none", height: `${height}px`, marginTop, easing: "cubic-bezier(.4,0,.9,.6)" },
+      { opacity: 0, transform: away, height: `${height}px`, marginTop, offset: 0.42, easing: EASE.draw },
+      { opacity: 0, transform: away, height: "0px", marginTop: "0px" },
+    ],
+    { duration: 720, fill: "forwards" },
+  );
+  await anim.finished.catch(() => undefined);
+}
+
+/** One-off emphasis on an element (used by the "paid" moment). Ignored with reduced motion. */
+export function flash(el: Element | null | undefined, frames: Keyframe[], options: KeyframeAnimationOptions) {
+  if (!el || !motionAllowed()) return;
+  el.animate(frames, options);
+}

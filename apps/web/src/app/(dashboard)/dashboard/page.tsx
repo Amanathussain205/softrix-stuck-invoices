@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { InvoiceStatus } from "@softrix/shared";
 import { announceChange, useApi } from "@/hooks/useApi";
 import {
@@ -21,7 +21,8 @@ import { EmptyState, ErrorBox, PageHeader, SectionTitle, Skeleton } from "@/comp
 import { InvoiceTable } from "@/components/invoices/InvoiceTable";
 import { useToast } from "@/components/ui/Toast";
 import { CountUp, RiseText } from "@/components/ui/Motion";
-import { useEntrance } from "@/lib/motion";
+import { EASE, flash, motionAllowed, useEntrance } from "@/lib/motion";
+import type { Me } from "@/lib/api";
 
 // The road every overdue invoice travels, from found to paid.
 const STAGES: { key: string; label: string; hint: string; statuses: InvoiceStatus[]; color: string; text: string }[] = [
@@ -66,8 +67,18 @@ const stepIcon: Record<PipelineStep["status"], { icon: "check" | "alert" | "info
   failed: { icon: "alert", className: "bg-bad-bg text-bad" },
 };
 
+export interface Celebration {
+  key: number; // changes every time, so the moment replays
+  amount: number;
+  count: number;
+}
+
+const moneyNoCents = (n: number) => formatMoney(Math.round(n * 100) / 100);
+const invoices = (n: number) => plural(Math.round(n), "invoice");
+
 // The signature element: where every overdue dollar is right now, as one bar.
-function MoneyRoute({ summary }: { summary: InvoiceSummary }) {
+// After a full check it morphs: segments glide to their new sizes and the amounts count to the new values.
+function MoneyRoute({ summary, celebrate }: { summary: InvoiceSummary; celebrate: Celebration | null }) {
   const s = summary.byStatus;
   const stages = STAGES.map((st) => ({
     ...st,
@@ -79,6 +90,46 @@ function MoneyRoute({ summary }: { summary: InvoiceSummary }) {
   const stuckTotal = stuck.reduce((n, st) => n + st.total, 0);
   const stuckCount = stuck.reduce((n, st) => n + st.count, 0);
   const paid = stages.find((st) => st.key === "paid")!;
+  const widths = stages.map((st) => (all > 0 && st.total > 0 ? Math.max(1.5, (st.total / all) * 100) : 0));
+  const lastVisible = widths.reduce((last, w, i) => (w > 0 ? i : last), -1);
+
+  const barRef = useRef<HTMLDivElement>(null);
+  const sheenRef = useRef<HTMLDivElement>(null);
+  const paidDotRef = useRef<HTMLSpanElement>(null);
+  const paidAmountRef = useRef<HTMLSpanElement>(null);
+
+  // The "paid" moment: a light runs along the route and lands on Paid, which glows and rings.
+  useEffect(() => {
+    if (!celebrate || !motionAllowed()) return;
+    flash(
+      sheenRef.current,
+      [
+        { opacity: 0, transform: "translateX(-110%)" },
+        { opacity: 1, offset: 0.15 },
+        { opacity: 1, offset: 0.8 },
+        { opacity: 0, transform: "translateX(310%)" },
+      ],
+      { duration: 1100, easing: EASE.draw },
+    );
+    flash(
+      barRef.current?.querySelector("[data-stage='paid']"),
+      [{ filter: "brightness(1)" }, { filter: "brightness(1.6) saturate(1.25)" }, { filter: "brightness(1)" }],
+      { delay: 850, duration: 700, iterations: 2, easing: "ease-in-out" },
+    );
+    flash(
+      paidDotRef.current,
+      [
+        { transform: "scale(1)", opacity: 0.9 },
+        { transform: "scale(3.6)", opacity: 0 },
+      ],
+      { delay: 900, duration: 900, iterations: 2, easing: EASE.quint },
+    );
+    flash(
+      paidAmountRef.current,
+      [{ color: "var(--ink)" }, { color: "var(--ok)" }, { color: "var(--ok)", offset: 0.7 }, { color: "var(--ink)" }],
+      { delay: 900, duration: 2200, easing: "ease-in-out" },
+    );
+  }, [celebrate]);
 
   return (
     <section
@@ -97,7 +148,7 @@ function MoneyRoute({ summary }: { summary: InvoiceSummary }) {
           <>
             <span className="-mb-[0.14em] inline-block overflow-hidden pb-[0.14em] align-bottom">
               <span data-rise-word className="num inline-block">
-                <CountUp value={stuckTotal} format={formatMoneyShort} delay={260} duration={1300} />
+                <CountUp value={stuckTotal} format={formatMoneyShort} delay={260} duration={1300} changeDuration={1100} />
               </span>
             </span>{" "}
             <RiseText text={`is still owed to you on ${plural(stuckCount, "invoice")}.`} />
@@ -105,49 +156,73 @@ function MoneyRoute({ summary }: { summary: InvoiceSummary }) {
         )}
       </h2>
       <p data-enter="route-sub" className="mt-2 text-ink-2">
-        <span className="num font-medium text-ok">{formatMoney(paid.total)}</span> has been paid so far, out of{" "}
-        <span className="num">{formatMoney(all)}</span> that was overdue.
+        <span className="num font-medium text-ok">
+          <CountUp value={paid.total} format={moneyNoCents} delay={420} duration={1100} changeDuration={1100} />
+        </span>{" "}
+        has been paid so far, out of <span className="num">{formatMoney(all)}</span> that was overdue.
       </p>
 
       {all > 0 && (
         <div
-          className="mt-7 flex h-4 w-full gap-[3px] overflow-hidden rounded-full"
+          ref={barRef}
+          className="relative mt-7 flex h-4 w-full overflow-hidden rounded-full bg-neutral-bg"
           role="img"
           aria-label={stages.map((st) => `${st.label}: ${formatMoney(st.total)}`).join(", ")}
         >
-          {stages
-            .filter((st) => st.total > 0)
-            .map((st) => (
-              <div
-                key={st.key}
-                data-enter="route-seg"
-                className={`${st.color} h-full first:rounded-l-full last:rounded-r-full`}
-                style={{ width: `${Math.max(1.5, (st.total / all) * 100)}%` }}
-                title={`${st.label}: ${formatMoney(st.total)}`}
-              />
-            ))}
+          {stages.map((st, i) => (
+            <div
+              key={st.key}
+              data-enter={widths[i] > 0 ? "route-seg" : undefined}
+              data-stage={st.key}
+              className={`${st.color} h-full transition-[width,margin] duration-[1100ms] ease-[cubic-bezier(.65,0,.35,1)]`}
+              style={{ width: `${widths[i]}%`, marginRight: widths[i] > 0 && i < lastVisible ? 3 : 0 }}
+              title={`${st.label}: ${formatMoney(st.total)}`}
+            />
+          ))}
+          <div
+            ref={sheenRef}
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 opacity-0"
+            style={{ background: "linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent)" }}
+            aria-hidden="true"
+          />
         </div>
       )}
 
       <ol className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
-        {stages.map((st) => (
-          <li key={st.key} data-enter="route-stop">
-            <Link
-              href={`/invoices?stage=${st.key}`}
-              className="group block rounded-lg outline-offset-4"
-              title={st.hint}
-            >
-              <span className="flex items-center gap-2 text-sm text-ink-2 group-hover:text-ink">
-                <span className={`h-2.5 w-2.5 rounded-full ${st.color}`} aria-hidden="true" />
-                {st.label}
-              </span>
-              <span className={`num mt-1 block text-xl font-semibold ${st.total > 0 ? "text-ink" : "text-ink-3"}`}>
-                {formatMoney(st.total)}
-              </span>
-              <span className="num block text-xs text-ink-3">{plural(st.count, "invoice")}</span>
-            </Link>
-          </li>
-        ))}
+        {stages.map((st, i) => {
+          const isPaid = st.key === "paid";
+          return (
+            <li key={st.key} data-enter="route-stop" className="relative">
+              {isPaid && celebrate && (
+                <span
+                  key={celebrate.key}
+                  className="paid-chip num pointer-events-none absolute left-0 top-full z-10 mt-2 whitespace-nowrap rounded-full bg-ok px-2.5 py-1 text-xs font-semibold text-white shadow-pop"
+                  aria-hidden="true"
+                >
+                  +{formatMoney(celebrate.amount)} paid
+                </span>
+              )}
+              <Link href={`/invoices?stage=${st.key}`} className="group block rounded-lg outline-offset-4" title={st.hint}>
+                <span className="flex items-center gap-2 text-sm text-ink-2 group-hover:text-ink">
+                  <span className="relative h-2.5 w-2.5" aria-hidden="true">
+                    <span className={`absolute inset-0 rounded-full ${st.color}`} />
+                    {isPaid && <span ref={paidDotRef} className="absolute inset-0 rounded-full bg-ok opacity-0" />}
+                  </span>
+                  {st.label}
+                </span>
+                <span
+                  ref={isPaid ? paidAmountRef : undefined}
+                  className={`num mt-1 block text-xl font-semibold transition-colors duration-700 ${st.total > 0 ? "text-ink" : "text-ink-3"}`}
+                >
+                  <CountUp value={st.total} format={moneyNoCents} delay={600 + i * 90} duration={1000} changeDuration={1100} />
+                </span>
+                <span className="num block text-xs text-ink-3">
+                  <CountUp value={st.count} format={invoices} delay={600 + i * 90} duration={900} changeDuration={900} />
+                </span>
+              </Link>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
@@ -209,7 +284,10 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
                   <span className="num font-medium">{formatMoney(c.total)}</span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-bg">
-                  <div data-enter="bar" className="h-full rounded-full bg-warn" style={{ width: `${Math.max(2, (c.total / biggest) * 100)}%` }} />
+                  <div
+                    data-enter="bar"
+                    className="h-full rounded-full bg-warn transition-[width] duration-[1100ms] ease-[cubic-bezier(.65,0,.35,1)]"
+                    style={{ width: `${Math.max(2, (c.total / biggest) * 100)}%` }} />
                 </div>
               </li>
             );
@@ -245,6 +323,67 @@ export default function DashboardPage() {
   const toast = useToast();
   const [running, setRunning] = useState(false);
   const [steps, setSteps] = useState<PipelineStep[] | null>(null);
+
+  // The "paid" moment. Invoices QuickBooks has marked paid since you last saw this dashboard
+  // (after a full check, or since your last visit) get their moment: a light runs along the route,
+  // Paid glows, "+$… paid" rises, and a message names them. Remembered per account in this browser.
+  const me = useApi<Me>("/auth/session/me");
+  const [celebration, setCelebration] = useState<Celebration | null>(null);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const readyAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!all.data || !me.data) return;
+    if (readyAt.current === null) readyAt.current = performance.now();
+    const key = `sia-seen-paid:${me.data.email}`;
+    const paidRows = all.data.filter((r) => r.status === "RESOLVED");
+    const ids = paidRows.map((r) => r.id);
+    const remember = () => {
+      try {
+        localStorage.setItem(key, JSON.stringify(ids));
+      } catch {
+        // storage blocked: the moment just won't be remembered
+      }
+    };
+    let seen: string[] | null = null;
+    try {
+      const raw = localStorage.getItem(key);
+      seen = raw ? (JSON.parse(raw) as string[]) : null;
+    } catch {
+      seen = null;
+    }
+    if (!seen) {
+      remember(); // first visit on this browser: nothing to compare with yet
+      return;
+    }
+    const fresh = paidRows.filter((r) => !seen!.includes(r.id));
+    if (fresh.length === 0) {
+      remember();
+      return;
+    }
+    // Wait for the entrance to finish if the page just opened; otherwise go shortly after the route morphs.
+    const firstLoad = performance.now() - readyAt.current < 1000;
+    const wait = firstLoad ? Math.max(450, readyAt.current + 1900 - performance.now()) : 500;
+    const timer = setTimeout(() => {
+      remember();
+      const amount = fresh.reduce((n, r) => n + r.amount, 0);
+      setCelebration((c) => ({ key: (c?.key ?? 0) + 1, amount, count: fresh.length }));
+      if (fresh.length === 1) {
+        const r = fresh[0];
+        toastRef.current.success(
+          `Invoice ${r.invoiceNumber} was paid`,
+          `${formatMoney(r.amount, r.currency)} from ${r.customerName}${firstLoad ? ", since your last visit" : ""}.`,
+        );
+      } else {
+        toastRef.current.success(
+          `${fresh.length} invoices were paid${firstLoad ? " since your last visit" : ""}`,
+          `${formatMoney(amount)} in total. QuickBooks shows the money arrived.`,
+        );
+      }
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [all.data, me.data]);
 
   // Entrance, after the MotionSites "Autonomous Ops" triptych: the money route arrives first and
   // assembles itself, then the side cards lift in and uncover, then the quiet details.
@@ -336,7 +475,11 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {summary.data ? <MoneyRoute summary={summary.data} /> : <Skeleton className="h-64 rounded-2xl" />}
+      {summary.data ? (
+        <MoneyRoute summary={summary.data} celebrate={celebration} />
+      ) : (
+        <Skeleton className="h-64 rounded-2xl" />
+      )}
 
       <div className="grid gap-x-8 lg:grid-cols-5">
         <div className="lg:col-span-3">

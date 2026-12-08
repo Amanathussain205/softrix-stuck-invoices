@@ -26,42 +26,71 @@ export function RiseText({ text, className = "" }: { text: string; className?: s
 }
 
 /**
- * A number that counts up to its value the first time it appears, then simply shows later changes.
+ * A number that counts up from 0 the first time it appears, and later glides from its old value
+ * to the new one (for example after a full check), so you can see what changed.
  */
 export function CountUp({
   value,
   format,
   delay = 0,
   duration = 1100,
+  changeDelay = 0,
+  changeDuration = 900,
 }: {
   value: number;
   format: (n: number) => string;
   delay?: number;
   duration?: number;
+  changeDelay?: number;
+  changeDuration?: number;
 }) {
   const [shown, setShown] = useState(value);
-  // True once a count has finished: later value changes are shown straight away.
-  const done = useRef(false);
+  const live = useRef(value); // what is on screen right now, even mid-count
+  const counted = useRef(false); // the first count has finished
 
   useEffect(() => {
-    if (done.current || !motionAllowed() || value === 0) {
-      done.current = true;
-      setShown(value);
-      return;
+    const show = (n: number) => {
+      live.current = n;
+      setShown(n);
+    };
+    let from: number;
+    let wait: number;
+    let length: number;
+    if (!counted.current) {
+      if (!motionAllowed() || value === 0) {
+        counted.current = true;
+        show(value);
+        return;
+      }
+      from = 0;
+      wait = delay;
+      length = duration;
+    } else {
+      if (!motionAllowed() || live.current === value) {
+        show(value);
+        return;
+      }
+      from = live.current;
+      wait = changeDelay;
+      length = changeDuration;
     }
-    setShown(0);
+    show(from);
     let raf = 0;
-    const t0 = performance.now() + delay;
+    const t0 = performance.now() + wait;
     const tick = (now: number) => {
-      const p = Math.min(1, Math.max(0, (now - t0) / duration));
+      const p = Math.min(1, Math.max(0, (now - t0) / length));
       const eased = 1 - Math.pow(1 - p, 4); // fast start, gentle landing
-      setShown(p >= 1 ? value : value * eased);
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else done.current = true;
+      if (p >= 1) {
+        counted.current = true;
+        show(value);
+        return;
+      }
+      show(from + (value - from) * eased);
+      raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value, delay, duration]);
+  }, [value, delay, duration, changeDelay, changeDuration]);
 
   // The final value reserves the space, so the text around it doesn't shift while counting.
   return (
