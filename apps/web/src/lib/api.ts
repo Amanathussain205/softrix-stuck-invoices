@@ -7,6 +7,7 @@ import type {
   EvidenceSource,
   FixType,
   FixStatus,
+  DocumentType,
 } from "@softrix/shared";
 
 // Shapes of what the API sends back.
@@ -43,6 +44,14 @@ export interface SetCauseResult {
   action: "confirmed" | "corrected";
   fixReplaced: boolean;
   fixPrepared: boolean;
+}
+
+export interface DocumentRow {
+  id: string;
+  type: DocumentType;
+  fileName: string;
+  expiresAt: string | null;
+  createdAt: string;
 }
 
 export interface ConnectionRow {

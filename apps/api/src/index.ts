@@ -8,9 +8,13 @@ import { invoicesRouter } from "./routes/invoices";
 import { auditRouter } from "./routes/audit";
 import { fixesRouter } from "./routes/fixes";
 import { pipelineRouter } from "./routes/pipeline";
+import { documentsRouter } from "./routes/documents";
 
 const db = createDb();
 const app = express();
+// Uploads carry the file in the body, so this route reads its own (bigger) JSON body
+// and is mounted before the 100 KB limit below.
+app.use("/documents", documentsRouter(db));
 app.use(express.json());
 
 app.get("/health", (_req, res) => {

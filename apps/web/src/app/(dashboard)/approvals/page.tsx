@@ -238,6 +238,12 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">You'll need: {p.needsFromSupplier}</p>
       )}
 
+      {!editing && fix.type === "ATTACH_DOCUMENT" && (waiting || todo) && (
+        <Link href="/documents" className="mt-3 inline-block text-sm font-medium text-blue-600 hover:underline">
+          {p.needsFromSupplier ? "Upload your W-9 on the Documents page →" : "Download the W-9 on file from the Documents page →"}
+        </Link>
+      )}
+
       {!editing && email && (
         <details className="mt-4" open={todo}>
           <summary className="cursor-pointer text-sm text-blue-600 hover:underline">Email to the buyer</summary>
