@@ -265,3 +265,67 @@ export async function rejectFix(db: Db, supplierId: string, fixId: string, reaso
 
   return { id: fix.id, status: "REJECTED" as const };
 }
+
+// What the supplier may change on a fix before approving it.
+export interface FixEdit {
+  summary: string;
+  steps: string[];
+  email: { to: string | null; subject: string; body: string } | null;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Checks and tidies the edited fix. Throws a 400 error the supplier can act on.
+export function validateFixEdit(input: unknown, hasEmail: boolean): FixEdit {
+  const body = (input ?? {}) as Record<string, unknown>;
+  const bad = (message: string) => new FixActionError(message, 400);
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+  const summary = text(body.summary);
+  if (!summary) throw bad("The summary can't be empty.");
+  if (summary.length > 300) throw bad("Keep the summary under 300 characters.");
+
+  const steps = (Array.isArray(body.steps) ? body.steps : []).map(text).filter(Boolean);
+  if (steps.length === 0) throw bad("Add at least one step.");
+  if (steps.length > 15) throw bad("Keep it to 15 steps or fewer.");
+  if (steps.some((s) => s.length > 300)) throw bad("Keep each step under 300 characters.");
+
+  let email: FixEdit["email"] = null;
+  if (hasEmail) {
+    const e = (body.email ?? {}) as Record<string, unknown>;
+    const to = text(e.to);
+    const subject = text(e.subject);
+    const emailBody = typeof e.body === "string" ? e.body.trim() : "";
+    if (to && !EMAIL_RE.test(to)) throw bad("The email address doesn't look right.");
+    if (!subject) throw bad("The email needs a subject.");
+    if (subject.length > 200) throw bad("Keep the email subject under 200 characters.");
+    if (!emailBody) throw bad("The email can't be empty.");
+    if (emailBody.length > 5000) throw bad("Keep the email under 5,000 characters.");
+    email = { to: to || null, subject, body: emailBody };
+  }
+
+  return { summary, steps, email };
+}
+
+// The supplier changed the wording, steps or email before approving.
+// Only fixes still waiting for approval can be edited.
+export async function editFix(db: Db, supplierId: string, fixId: string, input: unknown) {
+  const { fix, invoiceNumber } = await loadFix(db, supplierId, fixId, "PENDING_APPROVAL");
+  const payload = (fix.payload ?? {}) as Record<string, unknown>;
+  const edit = validateFixEdit(input, !!payload.email);
+
+  const editedAt = new Date().toISOString();
+  const nextPayload: Record<string, unknown> = { ...payload, steps: edit.steps, editedAt };
+  if (edit.email) nextPayload.email = edit.email;
+
+  await moveFix(db, fix.id, "PENDING_APPROVAL", { summary: edit.summary, payload: nextPayload });
+  await db.insert(auditLog).values({
+    supplierId,
+    invoiceId: fix.invoiceId,
+    actor: "SUPPLIER_USER",
+    action: "FIX_EDITED",
+    details: { fixId: fix.id, type: fix.type, invoiceNumber },
+  });
+
+  return { id: fix.id, summary: edit.summary, payload: nextPayload };
+}

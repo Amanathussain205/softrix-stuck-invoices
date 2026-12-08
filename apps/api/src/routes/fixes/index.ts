@@ -2,7 +2,7 @@ import { Router } from "express";
 import { and, desc, eq } from "drizzle-orm";
 import { FIX_STATUSES, FixStatus } from "@softrix/shared";
 import { Db, fixes, invoices, customers, diagnoses } from "@softrix/db";
-import { approveFix, completeFix, prepareFixes, rejectFix, updateFixProgress } from "@softrix/fixes";
+import { approveFix, completeFix, editFix, prepareFixes, rejectFix, updateFixProgress } from "@softrix/fixes";
 import { getCurrentSupplier } from "../../services/current-supplier";
 
 // Ids are UUIDs; anything else cannot exist, so answer 404 before touching the database.
@@ -66,6 +66,16 @@ export function fixesRouter(db: Db): Router {
     try {
       const supplier = await getCurrentSupplier(db);
       res.json(await prepareFixes(db, supplier.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Change a fix before approving it. Body: { summary, steps: string[], email?: { to, subject, body } }
+  router.post("/:id/edit", async (req, res, next) => {
+    try {
+      const supplier = await getCurrentSupplier(db);
+      res.json(await editFix(db, supplier.id, req.params.id, req.body));
     } catch (err) {
       next(err);
     }

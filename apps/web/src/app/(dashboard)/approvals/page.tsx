@@ -44,12 +44,88 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+const inputClass =
+  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
+
+// Change a fix's wording, steps or email before approving it.
+function EditFixForm({ fix, onSaved, onCancel }: { fix: FixRow; onSaved: () => void; onCancel: () => void }) {
+  const p: FixPayload = fix.payload ?? {};
+  const [summary, setSummary] = useState(fix.summary);
+  const [steps, setSteps] = useState((p.steps ?? []).join("\n"));
+  const [to, setTo] = useState(p.email?.to ?? "");
+  const [subject, setSubject] = useState(p.email?.subject ?? "");
+  const [body, setBody] = useState(p.email?.body ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/fixes/${fix.id}/edit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          summary,
+          steps: steps.split("\n"),
+          email: p.email ? { to, subject, body } : undefined,
+        }),
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-4 rounded-lg border border-blue-200 bg-blue-50/40 p-4">
+      <label className="block text-sm">
+        <span className="font-medium">Summary</span>
+        <input className={`mt-1 ${inputClass}`} value={summary} onChange={(e) => setSummary(e.target.value)} />
+      </label>
+      <label className="block text-sm">
+        <span className="font-medium">Steps</span>
+        <span className="ml-2 text-xs text-slate-500">one per line</span>
+        <textarea className={`mt-1 ${inputClass}`} rows={Math.max(3, steps.split("\n").length + 1)} value={steps} onChange={(e) => setSteps(e.target.value)} />
+      </label>
+      {p.email && (
+        <div className="space-y-2 text-sm">
+          <p className="font-medium">Email to the buyer</p>
+          <label className="block">
+            <span className="text-xs text-slate-500">To</span>
+            <input className={`mt-1 ${inputClass}`} type="email" placeholder="buyer@example.com" value={to} onChange={(e) => setTo(e.target.value)} />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">Subject</span>
+            <input className={`mt-1 ${inputClass}`} value={subject} onChange={(e) => setSubject(e.target.value)} />
+          </label>
+          <label className="block">
+            <span className="text-xs text-slate-500">Message</span>
+            <textarea className={`mt-1 ${inputClass}`} rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
+          </label>
+        </div>
+      )}
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex gap-2">
+        <Button onClick={save} disabled={saving}>
+          {saving ? "Saving…" : "Save changes"}
+        </Button>
+        <Button variant="secondary" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
   const p: FixPayload = fix.payload ?? {};
   const steps = p.steps ?? [];
   const [done, setDone] = useState<number[]>(p.doneSteps ?? []);
   const [busy, setBusy] = useState<"approve" | "reject" | "complete" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   const waiting = fix.status === "PENDING_APPROVAL";
   const todo = fix.status === "APPROVED";
@@ -117,7 +193,18 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
         </p>
       )}
 
-      {steps.length > 0 && (
+      {editing && (
+        <EditFixForm
+          fix={fix}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            onChanged();
+          }}
+        />
+      )}
+
+      {!editing && steps.length > 0 && (
         <div className="mt-4">
           <p className="text-xs uppercase tracking-wide text-slate-500">
             {todo ? `Your to-do list (${done.length}/${steps.length} done)` : waiting ? "What you'll need to do" : "Steps"}
@@ -147,11 +234,11 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
         </div>
       )}
 
-      {p.needsFromSupplier && (waiting || todo) && (
+      {!editing && p.needsFromSupplier && (waiting || todo) && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">You'll need: {p.needsFromSupplier}</p>
       )}
 
-      {email && (
+      {!editing && email && (
         <details className="mt-4" open={todo}>
           <summary className="cursor-pointer text-sm text-blue-600 hover:underline">Email to the buyer</summary>
           <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
@@ -181,13 +268,16 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
         </p>
       )}
 
-      {waiting && (
+      {waiting && !editing && (
         <div className="mt-5 flex gap-2">
           <Button onClick={() => act("approve")} disabled={busy !== null}>
             {busy === "approve" ? "Approving…" : "Approve"}
           </Button>
           <Button variant="secondary" onClick={() => act("reject")} disabled={busy !== null}>
             {busy === "reject" ? "Rejecting…" : "Reject"}
+          </Button>
+          <Button variant="secondary" onClick={() => setEditing(true)} disabled={busy !== null}>
+            Edit
           </Button>
         </div>
       )}
@@ -202,6 +292,7 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <p className="mt-3 text-xs text-slate-400">
         Prepared {formatDateTime(fix.createdAt)}
+        {p.editedAt && ` · edited by you ${formatDateTime(p.editedAt)}`}
         {fix.approvedAt && ` · approved ${formatDateTime(fix.approvedAt)}`}
         {fix.executedAt && ` · done ${formatDateTime(fix.executedAt)}`}
       </p>
