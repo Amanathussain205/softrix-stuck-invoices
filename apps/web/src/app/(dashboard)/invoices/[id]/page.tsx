@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useParams } from "next/navigation";
-import type { EvidenceSource } from "@softrix/shared";
+import { INVOICE_CAUSES, type EvidenceSource, type InvoiceCause, type InvoiceStatus } from "@softrix/shared";
 import { useApi } from "@/hooks/useApi";
-import type { DiagnosisInfo, EvidenceItem, InvoiceDetail } from "@/lib/api";
+import { apiFetch, type DiagnosisInfo, type EvidenceItem, type InvoiceDetail, type SetCauseResult } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
 import { formatDate, formatDateTime, formatMoney, humanize } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -45,14 +47,152 @@ function EvidenceCard({ item, cited }: { item: EvidenceItem; cited: boolean }) {
   );
 }
 
-function DiagnosisCard({ diagnosis }: { diagnosis: DiagnosisInfo | null }) {
-  if (!diagnosis) {
+const methodBadge: Record<DiagnosisInfo["method"], { label: string; className: string; title: string }> = {
+  rules: { label: "Rules", className: "bg-slate-100 text-slate-600", title: "Decided by fixed rules" },
+  ai: {
+    label: "AI",
+    className: "bg-fuchsia-50 text-fuchsia-700",
+    title: "The rules were unsure, so an AI model read the evidence",
+  },
+  person: { label: "You", className: "bg-emerald-50 text-emerald-700", title: "You confirmed or chose this cause" },
+};
+
+// "Is this right?" — confirm the cause, or pick the right one.
+function CauseControls({
+  invoiceId,
+  status,
+  diagnosis,
+  onChanged,
+}: {
+  invoiceId: string;
+  status: InvoiceStatus;
+  diagnosis: DiagnosisInfo | null;
+  onChanged: () => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [choice, setChoice] = useState<InvoiceCause>(diagnosis?.cause ?? "UNKNOWN");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  if (status === "RESOLVED") return null;
+  if (status === "FIX_IN_PROGRESS") {
     return (
-      <EmptyState title="Not diagnosed yet">
-        Go to the Invoices page and click “Diagnose now” after the evidence has been collected.
-      </EmptyState>
+      <p className="mt-4 text-xs text-slate-500">
+        A fix for this invoice is on your to-do list, so the cause can't be changed until it's done.
+      </p>
     );
   }
+
+  async function save(cause: InvoiceCause) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const r = await apiFetch<SetCauseResult>(`/invoices/${invoiceId}/cause`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cause }),
+      });
+      const parts = [r.action === "confirmed" ? "Cause confirmed." : `Cause changed to “${causeInfo[r.cause].label}”.`];
+      if (r.fixReplaced) parts.push("The fix that was waiting for the old cause was replaced.");
+      if (r.fixPrepared) parts.push("A new fix is waiting for you on the Approvals page.");
+      if (r.cause === "UNKNOWN") parts.push("A person needs to look at this invoice.");
+      setEditing(false);
+      await onChanged();
+      setMessage(parts.join(" "));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const confirmedByYou = diagnosis?.method === "person";
+
+  return (
+    <div className="mt-5 border-t border-slate-100 pt-4">
+      {!editing ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {diagnosis && !confirmedByYou && (
+            <>
+              <p className="text-sm text-slate-600">Is this right?</p>
+              <Button onClick={() => save(diagnosis.cause)} disabled={busy}>
+                {busy ? "Saving…" : "Yes, confirm"}
+              </Button>
+            </>
+          )}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setChoice(diagnosis?.cause ?? "UNKNOWN");
+              setEditing(true);
+            }}
+            disabled={busy}
+          >
+            {diagnosis ? (confirmedByYou ? "Change cause" : "No, change it") : "Set the cause yourself"}
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm font-medium">What is the real reason this invoice is stuck?</p>
+          <div className="space-y-2">
+            {INVOICE_CAUSES.map((c) => (
+              <label key={c} className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name={`cause-${invoiceId}`}
+                  className="mt-1 accent-blue-600"
+                  checked={choice === c}
+                  onChange={() => setChoice(c)}
+                />
+                <span>
+                  <span className="font-medium">{causeInfo[c].label}</span>
+                  <span className="text-slate-500"> — {causeInfo[c].explain}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={() => save(choice)} disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </Button>
+            <Button variant="secondary" onClick={() => setEditing(false)} disabled={busy}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {message && <p className="mt-3 text-sm text-emerald-700">{message}</p>}
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+function DiagnosisCard({
+  invoiceId,
+  status,
+  diagnosis,
+  onChanged,
+}: {
+  invoiceId: string;
+  status: InvoiceStatus;
+  diagnosis: DiagnosisInfo | null;
+  onChanged: () => Promise<void>;
+}) {
+  if (!diagnosis) {
+    return (
+      <Card>
+        <p className="font-medium">Not diagnosed yet</p>
+        <p className="mt-1 text-sm text-slate-500">
+          Click “Diagnose now” on the Invoices page after the evidence has been collected, or set the cause yourself if
+          you already know it.
+        </p>
+        <CauseControls invoiceId={invoiceId} status={status} diagnosis={null} onChanged={onChanged} />
+      </Card>
+    );
+  }
+  const badge = methodBadge[diagnosis.method];
 
   const percent = Math.round(diagnosis.confidence * 100);
   const confident = diagnosis.cause !== "UNKNOWN" && diagnosis.confidence >= diagnosis.threshold;
@@ -65,15 +205,10 @@ function DiagnosisCard({ diagnosis }: { diagnosis: DiagnosisInfo | null }) {
           <p className="text-sm text-slate-600">{causeInfo[diagnosis.cause].explain}</p>
         </div>
         <span className="flex items-center gap-2 text-xs text-slate-500">
-          <span
-            className={`rounded-full px-2 py-0.5 font-medium ${
-              diagnosis.method === "ai" ? "bg-fuchsia-50 text-fuchsia-700" : "bg-slate-100 text-slate-600"
-            }`}
-            title={diagnosis.method === "ai" ? "The rules were unsure, so an AI model read the evidence" : "Decided by fixed rules"}
-          >
-            {diagnosis.method === "ai" ? "AI" : "Rules"}
+          <span className={`rounded-full px-2 py-0.5 font-medium ${badge.className}`} title={badge.title}>
+            {badge.label}
           </span>
-          Diagnosed {formatDateTime(diagnosis.createdAt)}
+          {diagnosis.method === "person" ? "Set" : "Diagnosed"} {formatDateTime(diagnosis.createdAt)}
         </span>
       </div>
 
@@ -109,6 +244,8 @@ function DiagnosisCard({ diagnosis }: { diagnosis: DiagnosisInfo | null }) {
           </ul>
         </div>
       )}
+
+      <CauseControls invoiceId={invoiceId} status={status} diagnosis={diagnosis} onChanged={onChanged} />
     </Card>
   );
 }
@@ -117,7 +254,7 @@ export default function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data, error, loading, reload } = useApi<InvoiceDetail>(`/invoices/${id}`);
 
-  if (loading) return <Loading />;
+  if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorBox message={error ?? "Invoice not found"} onRetry={reload} />;
 
   const facts = [
@@ -154,7 +291,7 @@ export default function InvoiceDetailPage() {
 
       <h2 className="mt-8 mb-3 text-lg font-semibold">Diagnosis</h2>
       <p className="mb-4 text-sm text-slate-500">Why the assistant thinks this invoice is stuck.</p>
-      <DiagnosisCard diagnosis={data.diagnosis} />
+      <DiagnosisCard invoiceId={data.id} status={data.status} diagnosis={data.diagnosis} onChanged={reload} />
 
       <h2 className="mt-8 mb-3 text-lg font-semibold">Fixes</h2>
       {data.fixes.length === 0 ? (

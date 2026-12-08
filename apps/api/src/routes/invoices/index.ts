@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { INVOICE_STATUSES, InvoiceStatus } from "@softrix/shared";
+import { INVOICE_STATUSES, InvoiceCause, InvoiceStatus } from "@softrix/shared";
 import { Db, invoices, customers, purchaseOrders, evidence, diagnoses, fixes } from "@softrix/db";
-import { diagnoseInvoices, confidenceThreshold } from "@softrix/diagnosis";
+import { diagnoseInvoices, confidenceThreshold, isInvoiceCause, setCauseByPerson } from "@softrix/diagnosis";
+import { prepareFixes } from "@softrix/fixes";
 import { getCurrentSupplier } from "../../services/current-supplier";
 
 function daysOverdue(dueDate: string): number {
@@ -21,6 +22,69 @@ async function latestDiagnoses(db: Db, invoiceIds: string[]) {
   const latest = new Map<string, typeof diagnoses.$inferSelect>();
   for (const r of rows) if (!latest.has(r.invoiceId)) latest.set(r.invoiceId, r);
   return latest;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Numbers for the "Recovery" part of the dashboard: how much money the assistant
+// has helped get paid, and where the money that is still stuck sits.
+async function recoveryNumbers(db: Db, supplierId: string) {
+  const all = await db
+    .select({ id: invoices.id, amount: invoices.amount, status: invoices.status, updatedAt: invoices.updatedAt })
+    .from(invoices)
+    .where(eq(invoices.supplierId, supplierId));
+  const ids = all.map((i) => i.id);
+
+  const allFixes = ids.length
+    ? await db
+        .select({ invoiceId: fixes.invoiceId, status: fixes.status, executedAt: fixes.executedAt })
+        .from(fixes)
+        .where(inArray(fixes.invoiceId, ids))
+    : [];
+
+  // First time a fix was marked done, per invoice.
+  const firstDone = new Map<string, Date>();
+  for (const f of allFixes) {
+    if (f.status !== "EXECUTED" || !f.executedAt) continue;
+    const prev = firstDone.get(f.invoiceId);
+    if (!prev || f.executedAt < prev) firstDone.set(f.invoiceId, f.executedAt);
+  }
+
+  const resolved = all.filter((i) => i.status === "RESOLVED");
+  const open = all.filter((i) => i.status !== "RESOLVED");
+  const sum = (rows: typeof all) => rows.reduce((n, r) => n + Number(r.amount), 0);
+
+  const withFix = resolved.filter((i) => firstDone.has(i.id));
+  // The invoice row is last changed when the sync marks it Resolved, so updatedAt is the paid date.
+  const days = withFix.map((i) => Math.max(0, (i.updatedAt.getTime() - firstDone.get(i.id)!.getTime()) / DAY_MS));
+
+  const recoveredTotal = sum(resolved);
+  const openTotal = sum(open);
+
+  const diag = await latestDiagnoses(db, open.map((i) => i.id));
+  const byCause = new Map<InvoiceCause | "NOT_DIAGNOSED", { count: number; total: number }>();
+  for (const i of open) {
+    const key = diag.get(i.id)?.cause ?? "NOT_DIAGNOSED";
+    const row = byCause.get(key) ?? { count: 0, total: 0 };
+    row.count++;
+    row.total += Number(i.amount);
+    byCause.set(key, row);
+  }
+
+  const countFixes = (status: string) => allFixes.filter((f) => f.status === status).length;
+
+  return {
+    recovered: { count: resolved.length, total: recoveredTotal },
+    recoveredAfterFix: { count: withFix.length, total: sum(withFix) },
+    stillStuck: { count: open.length, total: openTotal },
+    // Share of the money that has been paid, out of all overdue money tracked so far.
+    recoveryRate: recoveredTotal + openTotal > 0 ? recoveredTotal / (recoveredTotal + openTotal) : null,
+    avgDaysFixToPaid: days.length ? Math.round((days.reduce((a, b) => a + b, 0) / days.length) * 10) / 10 : null,
+    fixes: { done: countFixes("EXECUTED"), toDo: countFixes("APPROVED"), waiting: countFixes("PENDING_APPROVAL") },
+    stuckByCause: [...byCause.entries()]
+      .map(([cause, v]) => ({ cause, ...v }))
+      .sort((a, b) => b.total - a.total),
+  };
 }
 
 // Ids are UUIDs; anything else cannot exist, so answer 404 before touching the database.
@@ -104,11 +168,39 @@ export function invoicesRouter(db: Db): Router {
     }
   });
 
+  // Recovery numbers for the dashboard.
+  router.get("/recovery", async (_req, res, next) => {
+    try {
+      const supplier = await getCurrentSupplier(db);
+      res.json(await recoveryNumbers(db, supplier.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // "Diagnose now": label every open invoice with a cause.
   router.post("/diagnose", async (_req, res, next) => {
     try {
       const supplier = await getCurrentSupplier(db);
       res.json(await diagnoseInvoices(db, supplier.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // The supplier confirms the diagnosed cause or corrects it. Body: { cause: "MISSING_DOCUMENT" }
+  // A fix for the cause is prepared straight away, so it shows up on the Approvals page.
+  router.post("/:id/cause", async (req, res, next) => {
+    try {
+      const supplier = await getCurrentSupplier(db);
+      const cause: unknown = req.body?.cause;
+      if (!isInvoiceCause(cause)) {
+        res.status(400).json({ error: "Pick one of the causes from the list." });
+        return;
+      }
+      const result = await setCauseByPerson(db, supplier.id, req.params.id, cause);
+      const prepared = cause === "UNKNOWN" ? null : await prepareFixes(db, supplier.id);
+      res.json({ ...result, fixPrepared: (prepared?.prepared ?? 0) > 0 });
     } catch (err) {
       next(err);
     }

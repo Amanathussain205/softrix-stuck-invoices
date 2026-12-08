@@ -28,6 +28,23 @@ export interface InvoiceSummary {
   byStatus: Record<InvoiceStatus, { count: number; total: number }>;
 }
 
+export interface RecoveryNumbers {
+  recovered: { count: number; total: number };
+  recoveredAfterFix: { count: number; total: number }; // paid after one of the assistant's fixes was done
+  stillStuck: { count: number; total: number };
+  recoveryRate: number | null; // 0 to 1, share of tracked overdue money that is now paid
+  avgDaysFixToPaid: number | null;
+  fixes: { done: number; toDo: number; waiting: number };
+  stuckByCause: { cause: InvoiceCause | "NOT_DIAGNOSED"; count: number; total: number }[];
+}
+
+export interface SetCauseResult {
+  cause: InvoiceCause;
+  action: "confirmed" | "corrected";
+  fixReplaced: boolean;
+  fixPrepared: boolean;
+}
+
 export interface ConnectionRow {
   provider: ConnectionProvider;
   status: ConnectionStatus;
@@ -74,7 +91,7 @@ export interface DiagnosisInfo {
   citedText: string[];
   evidenceIds: string[];
   createdAt: string;
-  method: "rules" | "ai"; // decided by fixed rules or by the AI
+  method: "rules" | "ai" | "person"; // decided by fixed rules, by the AI, or by you
   reason: string | null; // AI's one-line explanation
   threshold: number; // below this, a person has to look at it
 }

@@ -109,7 +109,7 @@ export const diagnoses = pgTable(
     confidence: real("confidence").notNull(), // 0 to 1
     citedText: jsonb("cited_text").$type<string[]>().notNull().default([]),
     evidenceIds: jsonb("evidence_ids").$type<string[]>().notNull().default([]),
-    method: text("method").$type<"rules" | "ai">().notNull().default("rules"), // who decided: fixed rules or the AI
+    method: text("method").$type<"rules" | "ai" | "person">().notNull().default("rules"), // who decided: fixed rules, the AI, or the supplier
     reason: text("reason"), // AI's one-line explanation for the supplier
     createdAt: createdAt(),
   },

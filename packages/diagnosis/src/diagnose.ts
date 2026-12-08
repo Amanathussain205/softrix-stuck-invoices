@@ -45,7 +45,7 @@ const DIAGNOSABLE: InvoiceStatus[] = [
   "FIX_IN_PROGRESS",
 ];
 
-type Decision = RuleResult & { method: "rules" | "ai"; reason: string | null };
+type Decision = RuleResult & { method: "rules" | "ai" | "person"; reason: string | null };
 
 // Workflow step 3 (Diagnose): label every open invoice with a cause.
 // Rules first (fast, free). Only when the rules are unsure is the AI asked,
@@ -139,6 +139,13 @@ export async function diagnoseInvoices(db: Db, supplierId: string): Promise<Diag
       .where(eq(diagnoses.invoiceId, inv.id))
       .orderBy(desc(diagnoses.createdAt))
       .limit(1);
+
+    // The supplier confirmed or corrected the cause themselves. Keep their decision
+    // until new evidence arrives.
+    if (last?.method === "person" && nothingNewSince(last.createdAt)) {
+      result.unchanged++;
+      continue;
+    }
 
     let d: Decision = { ...diagnoseWithRules(items), method: "rules", reason: null };
     const rulesUnsure = d.cause === "UNKNOWN" || d.confidence < threshold;

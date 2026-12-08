@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
-import { apiFetch, type InvoiceSummary, type InvoiceRow, type PipelineStep } from "@/lib/api";
+import { apiFetch, type InvoiceSummary, type InvoiceRow, type PipelineStep, type RecoveryNumbers } from "@/lib/api";
+import { causeInfo } from "@/components/ui/CauseBadge";
 import { formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -18,9 +19,78 @@ const stepStyle: Record<PipelineStep["status"], { icon: string; className: strin
   failed: { icon: "✕", className: "text-red-600" },
 };
 
+// How much overdue money has been recovered, and where the rest is stuck.
+function RecoverySection({ data }: { data: RecoveryNumbers }) {
+  const rate = data.recoveryRate === null ? "—" : `${Math.round(data.recoveryRate * 100)}%`;
+  const cards = [
+    {
+      label: "Recovered with the assistant",
+      value: formatMoney(data.recoveredAfterFix.total),
+      hint: `${data.recoveredAfterFix.count} invoices paid after a fix was done`,
+    },
+    {
+      label: "Recovery rate",
+      value: rate,
+      hint: `${formatMoney(data.recovered.total)} paid of ${formatMoney(data.recovered.total + data.stillStuck.total)} overdue`,
+    },
+    {
+      label: "Fix to payment",
+      value: data.avgDaysFixToPaid === null ? "—" : `${data.avgDaysFixToPaid} days`,
+      hint: "Average time from a fix being done to the money arriving",
+    },
+    {
+      label: "Fixes done",
+      value: String(data.fixes.done),
+      hint: `${data.fixes.toDo} on your to-do list · ${data.fixes.waiting} waiting for approval`,
+    },
+  ];
+  const biggest = Math.max(1, ...data.stuckByCause.map((c) => c.total));
+
+  return (
+    <>
+      <h2 className="mt-8 mb-3 text-lg font-semibold">Recovery</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((c) => (
+          <Card key={c.label}>
+            <p className="text-sm text-slate-500">{c.label}</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums">{c.value}</p>
+            <p className="mt-1 text-xs text-slate-400">{c.hint}</p>
+          </Card>
+        ))}
+      </div>
+
+      {data.stuckByCause.length > 0 && (
+        <Card className="mt-4">
+          <p className="mb-3 text-sm font-medium">Why money is still stuck</p>
+          <ul className="space-y-2.5">
+            {data.stuckByCause.map((c) => {
+              const label = c.cause === "NOT_DIAGNOSED" ? "Not diagnosed yet" : causeInfo[c.cause].label;
+              return (
+                <li key={c.cause} className="grid grid-cols-[10rem_1fr_7rem] items-center gap-3 text-sm">
+                  <span className="truncate text-slate-700">
+                    {label} <span className="text-xs text-slate-400">({c.count})</span>
+                  </span>
+                  <span className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                    <span
+                      className="block h-full rounded-full bg-blue-500"
+                      style={{ width: `${Math.max(2, (c.total / biggest) * 100)}%` }}
+                    />
+                  </span>
+                  <span className="text-right tabular-nums text-slate-700">{formatMoney(c.total)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}
+
 export default function DashboardPage() {
   const summary = useApi<InvoiceSummary>("/invoices/summary");
   const all = useApi<InvoiceRow[]>("/invoices");
+  const recovery = useApi<RecoveryNumbers>("/invoices/recovery");
   const [running, setRunning] = useState(false);
   const [steps, setSteps] = useState<PipelineStep[] | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
@@ -32,7 +102,7 @@ export default function DashboardPage() {
     try {
       const r = await apiFetch<{ steps: PipelineStep[] }>("/pipeline/run", { method: "POST" });
       setSteps(r.steps);
-      await Promise.all([summary.reload(), all.reload()]);
+      await Promise.all([summary.reload(), all.reload(), recovery.reload()]);
     } catch (err) {
       setRunError(err instanceof Error ? err.message : "Full check failed");
     } finally {
@@ -99,6 +169,9 @@ export default function DashboardPage() {
           </Card>
         ))}
       </div>
+
+      {recovery.data && <RecoverySection data={recovery.data} />}
+      {recovery.error && <p className="mt-6 text-sm text-red-600">Recovery numbers: {recovery.error}</p>}
 
       <div className="mt-8 mb-3 flex items-center justify-between">
         <h2 className="text-lg font-semibold">Most overdue</h2>
