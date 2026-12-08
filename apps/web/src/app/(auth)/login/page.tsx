@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { ThemeSwitch } from "@/components/ui/Theme";
 
 // Only go back to pages of this site after logging in (never to another website).
 function nextPage(): string {
@@ -81,7 +82,10 @@ export default function LoginPage() {
         <p className="text-sm text-rail-muted">QuickBooks Online and SAP Ariba, for suppliers who invoice large buyers.</p>
       </section>
 
-      <section className="flex items-center justify-center px-5 py-12">
+      <section className="relative flex items-center justify-center px-5 py-12">
+        <div className="absolute right-5 top-5">
+          <ThemeSwitch />
+        </div>
         <div className="w-full max-w-sm">
           <div className="mb-8 lg:hidden">
             <p className="text-lg font-semibold">Stuck Invoice Assistant</p>

@@ -42,42 +42,41 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #0b1017;
-    --surface: #141c29;
-    --surface-2: #19222f;
-    --line: #253043;
-    --line-strong: #34425a;
-    --ink: #e7ebf1;
-    --ink-2: #a8b1c0;
-    --ink-3: #788396;
-    --brand: #e7ebf1;
-    --brand-hover: #ffffff;
-    --brand-fg: #0d131d;
-    --focus: #8aa6f5;
+/* Dark theme. ThemeScript sets data-theme on <html> from your choice (or your system setting). */
+:root[data-theme="dark"] {
+  --paper: #0b1017;
+  --surface: #141c29;
+  --surface-2: #19222f;
+  --line: #253043;
+  --line-strong: #34425a;
+  --ink: #e7ebf1;
+  --ink-2: #a8b1c0;
+  --ink-3: #788396;
+  --brand: #e7ebf1;
+  --brand-hover: #ffffff;
+  --brand-fg: #0d131d;
+  --focus: #8aa6f5;
 
-    --ok: #56c995;
-    --ok-bg: #12281e;
-    --warn: #f0a560;
-    --warn-bg: #2b1f12;
-    --bad: #f08a7e;
-    --bad-bg: #2f1715;
-    --info: #8fa9f6;
-    --info-bg: #17213a;
-    --violet: #b99df1;
-    --violet-bg: #221a36;
-    --neutral: #a8b1c0;
-    --neutral-bg: #1e2735;
+  --ok: #56c995;
+  --ok-bg: #12281e;
+  --warn: #f0a560;
+  --warn-bg: #2b1f12;
+  --bad: #f08a7e;
+  --bad-bg: #2f1715;
+  --info: #8fa9f6;
+  --info-bg: #17213a;
+  --violet: #b99df1;
+  --violet-bg: #221a36;
+  --neutral: #a8b1c0;
+  --neutral-bg: #1e2735;
 
-    --rail: #142033;
-    --rail-fg: #a6b1c4;
-    --rail-muted: #6b778c;
+  --rail: #142033;
+  --rail-fg: #a6b1c4;
+  --rail-muted: #6b778c;
 
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.6);
-    color-scheme: dark;
-  }
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
 }
 
 @theme inline {

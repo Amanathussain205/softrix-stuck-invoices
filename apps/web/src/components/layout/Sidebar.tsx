@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { apiFetch, type InvoiceSummary, type Me } from "@/lib/api";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { ThemeSwitch } from "@/components/ui/Theme";
 
 const links: { href: string; label: string; icon: IconName; count?: "approvals" | "needsHuman" }[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
@@ -114,6 +115,15 @@ function Account() {
   );
 }
 
+function ThemeRow() {
+  return (
+    <div className="mb-2 flex items-center justify-between px-2">
+      <span className="text-xs text-rail-muted">Theme</span>
+      <ThemeSwitch tone="rail" />
+    </div>
+  );
+}
+
 // Fixed dark sidebar on wide screens; a top bar with a slide-in menu on phones.
 export function Sidebar() {
   const [open, setOpen] = useState(false);
@@ -158,6 +168,7 @@ export function Sidebar() {
             </div>
             <NavList onNavigate={() => setOpen(false)} />
             <div className="mt-auto border-t border-white/10 pt-3">
+              <ThemeRow />
               <Account />
             </div>
           </div>
@@ -171,6 +182,7 @@ export function Sidebar() {
         </div>
         <NavList />
         <div className="mt-auto border-t border-white/10 pt-3">
+          <ThemeRow />
           <Account />
         </div>
       </aside>
