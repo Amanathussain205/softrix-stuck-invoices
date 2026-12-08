@@ -2,50 +2,54 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useApi } from "@/hooks/useApi";
+import { announceChange, useApi } from "@/hooks/useApi";
 import { apiFetch, type FixPayload, type FixRow, type GmailDraftInfo, type PrepareResult } from "@/lib/api";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatDateTime, formatMoney, plural } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { CauseBadge, causeInfo } from "@/components/ui/CauseBadge";
+import { Badge, type Tone } from "@/components/ui/Badge";
+import { Icon } from "@/components/ui/Icon";
+import { CauseBadge, readableCauses } from "@/components/ui/CauseBadge";
+import { ConfirmDialog } from "@/components/ui/Dialog";
 import { EmptyState, ErrorBox, Loading, PageHeader } from "@/components/ui/States";
+import { errorText, useToast } from "@/components/ui/Toast";
 
 type Tab = "WAITING" | "TODO" | "HISTORY";
 
-const fixStatusInfo: Record<string, { label: string; className: string }> = {
-  PENDING_APPROVAL: { label: "Waiting for approval", className: "bg-blue-50 text-blue-700" },
-  APPROVED: { label: "To do", className: "bg-amber-50 text-amber-700" },
-  EXECUTED: { label: "Done", className: "bg-emerald-50 text-emerald-700" },
-  REJECTED: { label: "Rejected", className: "bg-slate-100 text-slate-600" },
-  FAILED: { label: "Failed", className: "bg-red-50 text-red-700" },
-  SUPERSEDED: { label: "Replaced", className: "bg-slate-100 text-slate-500" },
-};
-
-// "…changed the cause to APPROVED_NOT_PAID" → "…changed the cause to “Approved, not paid”"
-function readableReason(text: string): string {
-  return text.replace(/\b[A-Z][A-Z_]{3,}\b/g, (code) =>
-    code in causeInfo ? `“${causeInfo[code as keyof typeof causeInfo].label}”` : code,
-  );
+function statusOf(fix: FixRow): { label: string; tone: Tone } {
+  if (fix.status === "SUPERSEDED") {
+    return fix.error?.startsWith("Not needed") ? { label: "Not needed (paid)", tone: "ok" } : { label: "Replaced", tone: "neutral" };
+  }
+  const map: Record<string, { label: string; tone: Tone }> = {
+    PENDING_APPROVAL: { label: "Waiting for approval", tone: "info" },
+    APPROVED: { label: "To do", tone: "warn" },
+    EXECUTED: { label: "Done", tone: "ok" },
+    REJECTED: { label: "Rejected", tone: "neutral" },
+    FAILED: { label: "Failed", tone: "bad" },
+  };
+  return map[fix.status];
 }
+
+const inputClass =
+  "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm placeholder:text-ink-3 focus:border-focus focus:outline-none";
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button
+    <Button
+      size="sm"
+      variant="ghost"
+      icon={copied ? "check" : "copy"}
       onClick={async () => {
         await navigator.clipboard.writeText(text);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="text-xs font-medium text-blue-600 hover:underline"
     >
-      {copied ? "Copied ✓" : "Copy email"}
-    </button>
+      {copied ? "Copied" : "Copy email"}
+    </Button>
   );
 }
-
-const inputClass =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
 
 // Change a fix's wording, steps or email before approving it.
 function EditFixForm({ fix, onSaved, onCancel }: { fix: FixRow; onSaved: () => void; onCancel: () => void }) {
@@ -57,81 +61,91 @@ function EditFixForm({ fix, onSaved, onCancel }: { fix: FixRow; onSaved: () => v
   const [body, setBody] = useState(p.email?.body ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
-  async function save() {
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
     setSaving(true);
     setError(null);
     try {
       await apiFetch(`/fixes/${fix.id}/edit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          summary,
-          steps: steps.split("\n"),
-          email: p.email ? { to, subject, body } : undefined,
-        }),
+        body: JSON.stringify({ summary, steps: steps.split("\n"), email: p.email ? { to, subject, body } : undefined }),
       });
+      toast.success("Changes saved", `Fix for invoice ${fix.invoiceNumber}.`);
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save");
+      setError(errorText(err, "Could not save"));
       setSaving(false);
     }
   }
 
   return (
-    <div className="mt-4 space-y-4 rounded-lg border border-blue-200 bg-blue-50/40 p-4">
+    <form onSubmit={save} className="mt-5 space-y-4 rounded-xl border border-line bg-surface-2 p-4">
       <label className="block text-sm">
         <span className="font-medium">Summary</span>
-        <input className={`mt-1 ${inputClass}`} value={summary} onChange={(e) => setSummary(e.target.value)} />
+        <input className={`mt-1.5 ${inputClass}`} value={summary} onChange={(e) => setSummary(e.target.value)} required />
       </label>
       <label className="block text-sm">
         <span className="font-medium">Steps</span>
-        <span className="ml-2 text-xs text-slate-500">one per line</span>
-        <textarea className={`mt-1 ${inputClass}`} rows={Math.max(3, steps.split("\n").length + 1)} value={steps} onChange={(e) => setSteps(e.target.value)} />
+        <span className="ml-2 text-xs text-ink-3">One per line</span>
+        <textarea
+          className={`mt-1.5 ${inputClass}`}
+          rows={Math.max(3, steps.split("\n").length + 1)}
+          value={steps}
+          onChange={(e) => setSteps(e.target.value)}
+        />
       </label>
       {p.email && (
-        <div className="space-y-2 text-sm">
-          <p className="font-medium">Email to the buyer</p>
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
           <label className="block">
-            <span className="text-xs text-slate-500">To</span>
-            <input className={`mt-1 ${inputClass}`} type="email" placeholder="buyer@example.com" value={to} onChange={(e) => setTo(e.target.value)} />
+            <span className="font-medium">To</span>
+            <input className={`mt-1.5 ${inputClass}`} type="email" placeholder="buyer@example.com" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
           <label className="block">
-            <span className="text-xs text-slate-500">Subject</span>
-            <input className={`mt-1 ${inputClass}`} value={subject} onChange={(e) => setSubject(e.target.value)} />
+            <span className="font-medium">Subject</span>
+            <input className={`mt-1.5 ${inputClass}`} value={subject} onChange={(e) => setSubject(e.target.value)} />
           </label>
-          <label className="block">
-            <span className="text-xs text-slate-500">Message</span>
-            <textarea className={`mt-1 ${inputClass}`} rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
+          <label className="block sm:col-span-2">
+            <span className="font-medium">Message</span>
+            <textarea className={`mt-1.5 ${inputClass}`} rows={9} value={body} onChange={(e) => setBody(e.target.value)} />
           </label>
         </div>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-bad">
+          {error}
+        </p>
+      )}
       <div className="flex gap-2">
-        <Button onClick={save} disabled={saving}>
-          {saving ? "Saving…" : "Save changes"}
+        <Button type="submit" loading={saving}>
+          Save changes
         </Button>
-        <Button variant="secondary" onClick={onCancel} disabled={saving}>
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
-// "Create Gmail draft": puts the email in the supplier's Gmail Drafts folder, ready to check and send.
+// Puts the email in the supplier's Gmail Drafts folder, ready to check and send.
 function GmailDraftButton({ fixId, existing }: { fixId: string; existing?: GmailDraftInfo }) {
   const [draft, setDraft] = useState<GmailDraftInfo | undefined>(existing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   async function create() {
     setBusy(true);
     setError(null);
     try {
-      setDraft(await apiFetch<GmailDraftInfo>(`/fixes/${fixId}/gmail-draft`, { method: "POST" }));
+      const d = await apiFetch<GmailDraftInfo>(`/fixes/${fixId}/gmail-draft`, { method: "POST" });
+      setDraft(d);
+      toast.success("Draft saved in Gmail", `Open your Drafts folder in ${d.account} to check and send it.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the draft");
+      setError(errorText(err, "Could not save the draft"));
     } finally {
       setBusy(false);
     }
@@ -140,29 +154,32 @@ function GmailDraftButton({ fixId, existing }: { fixId: string; existing?: Gmail
   const draftsUrl = draft ? `https://mail.google.com/mail/?authuser=${encodeURIComponent(draft.account)}#drafts` : "";
 
   return (
-    <div className="mt-3 text-sm">
+    <div className="mt-3">
       {draft ? (
-        <p className="text-emerald-700">
-          Draft saved in Gmail ({draft.account}) {formatDateTime(draft.createdAt)} ·{" "}
-          <a href={draftsUrl} target="_blank" rel="noreferrer" className="font-medium text-blue-600 hover:underline">
-            Open Gmail drafts ↗
-          </a>{" "}
-          ·{" "}
-          <button onClick={create} disabled={busy} className="text-slate-500 hover:underline">
-            {busy ? "Saving…" : "Save again"}
-          </button>
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+          <span className="inline-flex items-center gap-1.5 text-ok">
+            <Icon name="check" size={16} />
+            Draft saved in Gmail {formatDateTime(draft.createdAt)}
+          </span>
+          <a href={draftsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-4">
+            Open Gmail drafts
+            <Icon name="external" size={14} />
+          </a>
+          <Button size="sm" variant="ghost" onClick={create} loading={busy}>
+            Save again
+          </Button>
+        </div>
       ) : (
-        <Button variant="secondary" onClick={create} disabled={busy}>
-          {busy ? "Saving draft…" : "Create Gmail draft"}
+        <Button size="sm" variant="secondary" icon="mail" onClick={create} loading={busy}>
+          Create Gmail draft
         </Button>
       )}
       {error && (
-        <p className="mt-2 text-red-600">
+        <p role="alert" className="mt-2 text-sm text-bad">
           {error}{" "}
           {/connect/i.test(error) && (
-            <Link href="/connections" className="font-medium text-blue-600 hover:underline">
-              Go to Connections →
+            <Link href="/connections" className="font-medium underline underline-offset-4">
+              Go to Connections
             </Link>
           )}
         </p>
@@ -176,19 +193,17 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
   const steps = p.steps ?? [];
   const [done, setDone] = useState<number[]>(p.doneSteps ?? []);
   const [busy, setBusy] = useState<"approve" | "reject" | "complete" | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const toast = useToast();
 
   const waiting = fix.status === "PENDING_APPROVAL";
   const todo = fix.status === "APPROVED";
   const allDone = steps.length === 0 || steps.every((_, i) => done.includes(i));
   const email = p.email;
   const emailText = email ? `To: ${email.to ?? ""}\nSubject: ${email.subject}\n\n${email.body}` : "";
-  // A fix closed because the invoice got paid is "Not needed", not "Replaced".
-  const status =
-    fix.status === "SUPERSEDED" && fix.error?.startsWith("Not needed")
-      ? { label: "Not needed (paid)", className: "bg-emerald-50 text-emerald-700" }
-      : fixStatusInfo[fix.status];
+  const status = statusOf(fix);
 
   async function post(path: string, body: unknown = {}) {
     return apiFetch(`/fixes/${fix.id}/${path}`, {
@@ -200,13 +215,19 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
 
   async function act(kind: "approve" | "reject" | "complete") {
     setBusy(kind);
-    setError(null);
     try {
-      await post(kind);
+      await post(kind, kind === "reject" ? { reason: reason.trim() || undefined } : {});
+      const words = {
+        approve: ["Fix approved", "It's now on your To do list."],
+        reject: ["Fix rejected", "The invoice is marked as needing a person."],
+        complete: ["Marked as done", "The invoice is marked paid once QuickBooks shows the money."],
+      }[kind];
+      toast.success(words[0], `Invoice ${fix.invoiceNumber}. ${words[1]}`);
+      setRejecting(false);
       onChanged();
+      announceChange();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-    } finally {
+      toast.error("That didn't work", errorText(err));
       setBusy(null);
     }
   }
@@ -218,147 +239,205 @@ function FixCard({ fix, onChanged }: { fix: FixRow; onChanged: () => void }) {
       await post("progress", { doneSteps: next });
     } catch (err) {
       setDone(done); // put it back if saving failed
-      setError(err instanceof Error ? err.message : "Could not save");
+      toast.error("Couldn't save the tick", errorText(err));
     }
   }
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/invoices/${fix.invoiceId}`} className="font-semibold text-blue-700 hover:underline">
-              Invoice #{fix.invoiceNumber}
-            </Link>
-            <span className="text-sm text-slate-500">
-              {fix.customerName} · {formatMoney(fix.amount, fix.currency)}
-            </span>
-            <CauseBadge cause={fix.cause} />
+    <Card as="article" className="p-0">
+      <div className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link href={`/invoices/${fix.invoiceId}`} className="num font-semibold underline-offset-4 hover:underline">
+                Invoice {fix.invoiceNumber}
+              </Link>
+              <span className="text-sm text-ink-2">{fix.customerName}</span>
+              <span className="num text-sm font-medium">{formatMoney(fix.amount, fix.currency)}</span>
+              <CauseBadge cause={fix.cause} />
+            </div>
+            <h3 className="mt-2 text-[17px] font-semibold leading-snug">{fix.summary}</h3>
           </div>
-          <p className="mt-2 font-medium">{fix.summary}</p>
+          <Badge tone={status.tone} dot>
+            {status.label}
+          </Badge>
         </div>
-        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${status.className}`}>{status.label}</span>
+
+        {waiting && fix.citedText && fix.citedText.length > 0 && (
+          <blockquote className="mt-3 border-l-2 border-line-strong pl-3 text-sm italic text-ink-2">
+            “{fix.citedText[0]}”
+            {fix.confidence !== null && (
+              <span className="num ml-2 not-italic text-ink-3">({Math.round(fix.confidence * 100)}% sure)</span>
+            )}
+          </blockquote>
+        )}
+
+        {editing ? (
+          <EditFixForm
+            fix={fix}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              onChanged();
+            }}
+          />
+        ) : (
+          <>
+            {steps.length > 0 && (
+              <div className="mt-5">
+                <p className="text-sm font-medium">
+                  {todo ? (
+                    <>
+                      Your to-do list <span className="num font-normal text-ink-3">({done.length} of {steps.length} done)</span>
+                    </>
+                  ) : waiting ? (
+                    "What you'll do after approving"
+                  ) : (
+                    "Steps"
+                  )}
+                </p>
+                <ol className="mt-2 space-y-1">
+                  {steps.map((step, i) => (
+                    <li key={i}>
+                      {todo ? (
+                        <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 accent-[var(--ok)]"
+                            checked={done.includes(i)}
+                            onChange={() => toggleStep(i)}
+                          />
+                          <span className={done.includes(i) ? "text-ink-3 line-through" : ""}>{step}</span>
+                        </label>
+                      ) : (
+                        <span className="flex gap-3 px-2 py-1 text-sm">
+                          <span className="num w-4 shrink-0 text-right text-ink-3">{i + 1}.</span>
+                          {step}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {p.needsFromSupplier && (waiting || todo) && (
+              <p className="mt-4 flex items-start gap-2 rounded-lg bg-warn-bg px-3 py-2.5 text-sm text-ink">
+                <Icon name="alert" size={16} className="mt-0.5 text-warn" />
+                <span>
+                  You'll need: {p.needsFromSupplier}
+                  {fix.type === "ATTACH_DOCUMENT" && (
+                    <>
+                      {" "}
+                      <Link href="/documents" className="font-medium underline underline-offset-4">
+                        Upload it on the Documents page
+                      </Link>
+                    </>
+                  )}
+                </span>
+              </p>
+            )}
+            {!p.needsFromSupplier && fix.type === "ATTACH_DOCUMENT" && (waiting || todo) && (
+              <p className="mt-4 text-sm text-ink-2">
+                Your W-9 is on the{" "}
+                <Link href="/documents" className="font-medium text-ink underline underline-offset-4">
+                  Documents page
+                </Link>
+                .
+              </p>
+            )}
+
+            {email && (
+              <details className="group mt-5 rounded-xl border border-line" open={todo}>
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+                  <Icon name="chevronRight" size={16} className="text-ink-3 transition-transform group-open:rotate-90" />
+                  Email to the buyer
+                  <span className="truncate font-normal text-ink-3">{email.subject}</span>
+                </summary>
+                <div className="border-t border-line px-4 py-3 text-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ink-2">
+                      <dt className="text-ink-3">To</dt>
+                      <dd>{email.to ?? <span className="text-warn">No email on file for this customer</span>}</dd>
+                      <dt className="text-ink-3">Subject</dt>
+                      <dd>{email.subject}</dd>
+                    </dl>
+                    <CopyButton text={emailText} />
+                  </div>
+                  <pre className="mt-3 whitespace-pre-wrap font-sans leading-relaxed">{email.body}</pre>
+                  {todo && <GmailDraftButton fixId={fix.id} existing={p.gmailDraft} />}
+                </div>
+              </details>
+            )}
+
+            {fix.status === "SUPERSEDED" && fix.error && (
+              <p className="mt-4 text-sm text-ink-2">{readableCauses(fix.error)}</p>
+            )}
+            {fix.status === "REJECTED" && fix.error && <p className="mt-4 text-sm text-ink-2">Your reason: {fix.error}</p>}
+            {p.outcome && (
+              <p className="mt-4 flex items-center gap-2 text-sm text-ok">
+                <Icon name="check" size={16} />
+                {p.outcome.message}
+              </p>
+            )}
+          </>
+        )}
       </div>
 
-      {waiting && fix.citedText && fix.citedText.length > 0 && (
-        <p className="mt-3 border-l-4 border-violet-300 bg-violet-50/50 px-3 py-2 text-sm italic text-slate-700">
-          “{fix.citedText[0]}”
-          {fix.confidence !== null && (
-            <span className="ml-2 not-italic text-xs text-slate-500">({Math.round(fix.confidence * 100)}% sure)</span>
+      {(waiting || todo) && !editing && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2 px-5 py-3 sm:px-6">
+          {waiting && (
+            <>
+              <Button icon="check" onClick={() => act("approve")} loading={busy === "approve"} disabled={busy !== null}>
+                Approve
+              </Button>
+              <Button variant="secondary" icon="edit" onClick={() => setEditing(true)} disabled={busy !== null}>
+                Edit
+              </Button>
+              <Button variant="ghost" onClick={() => setRejecting(true)} disabled={busy !== null} className="sm:ml-auto">
+                Reject
+              </Button>
+            </>
           )}
-        </p>
-      )}
-
-      {editing && (
-        <EditFixForm
-          fix={fix}
-          onCancel={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false);
-            onChanged();
-          }}
-        />
-      )}
-
-      {!editing && steps.length > 0 && (
-        <div className="mt-4">
-          <p className="text-xs uppercase tracking-wide text-slate-500">
-            {todo ? `Your to-do list (${done.length}/${steps.length} done)` : waiting ? "What you'll need to do" : "Steps"}
-          </p>
-          <ul className="mt-2 space-y-1.5 text-sm text-slate-700">
-            {steps.map((step, i) => (
-              <li key={i}>
-                {todo ? (
-                  <label className="flex cursor-pointer items-start gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 accent-blue-600"
-                      checked={done.includes(i)}
-                      onChange={() => toggleStep(i)}
-                    />
-                    <span className={done.includes(i) ? "text-slate-400 line-through" : ""}>{step}</span>
-                  </label>
-                ) : (
-                  <span className="flex gap-2">
-                    <span className="w-4 text-right text-slate-400">{i + 1}.</span>
-                    {step}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
+          {todo && (
+            <>
+              <Button icon="check" onClick={() => act("complete")} loading={busy === "complete"} disabled={busy !== null || !allDone}>
+                Mark as done
+              </Button>
+              {!allDone && <span className="text-sm text-ink-3">Tick every step first</span>}
+            </>
+          )}
         </div>
       )}
 
-      {!editing && p.needsFromSupplier && (waiting || todo) && (
-        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">You'll need: {p.needsFromSupplier}</p>
-      )}
-
-      {!editing && fix.type === "ATTACH_DOCUMENT" && (waiting || todo) && (
-        <Link href="/documents" className="mt-3 inline-block text-sm font-medium text-blue-600 hover:underline">
-          {p.needsFromSupplier ? "Upload your W-9 on the Documents page →" : "Download the W-9 on file from the Documents page →"}
-        </Link>
-      )}
-
-      {!editing && email && (
-        <details className="mt-4" open={todo}>
-          <summary className="cursor-pointer text-sm text-blue-600 hover:underline">Email to the buyer</summary>
-          <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-            <div className="flex items-start justify-between gap-2">
-              <div className="text-slate-600">
-                <p>
-                  <span className="text-slate-400">To:</span> {email.to ?? "No email on file for this customer"}
-                </p>
-                <p>
-                  <span className="text-slate-400">Subject:</span> {email.subject}
-                </p>
-              </div>
-              <CopyButton text={emailText} />
-            </div>
-            <pre className="mt-3 whitespace-pre-wrap font-sans text-slate-700">{email.body}</pre>
-          </div>
-          {todo && <GmailDraftButton fixId={fix.id} existing={p.gmailDraft} />}
-        </details>
-      )}
-
-      {fix.status === "SUPERSEDED" && fix.error && (
-        <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">{readableReason(fix.error)}</p>
-      )}
-
-      {p.outcome && (
-        <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          {formatDateTime(p.outcome.executedAt)} — {p.outcome.message}
-        </p>
-      )}
-
-      {waiting && !editing && (
-        <div className="mt-5 flex gap-2">
-          <Button onClick={() => act("approve")} disabled={busy !== null}>
-            {busy === "approve" ? "Approving…" : "Approve"}
-          </Button>
-          <Button variant="secondary" onClick={() => act("reject")} disabled={busy !== null}>
-            {busy === "reject" ? "Rejecting…" : "Reject"}
-          </Button>
-          <Button variant="secondary" onClick={() => setEditing(true)} disabled={busy !== null}>
-            Edit
-          </Button>
-        </div>
-      )}
-      {todo && (
-        <div className="mt-5 flex items-center gap-3">
-          <Button onClick={() => act("complete")} disabled={busy !== null || !allDone}>
-            {busy === "complete" ? "Saving…" : "Mark as done"}
-          </Button>
-          {!allDone && <span className="text-xs text-slate-500">Tick every step first</span>}
-        </div>
-      )}
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-      <p className="mt-3 text-xs text-slate-400">
+      <p className={`px-5 pb-4 text-xs text-ink-3 sm:px-6 ${(waiting || todo) && !editing ? "pt-3" : "-mt-2"}`}>
         Prepared {formatDateTime(fix.createdAt)}
-        {p.editedAt && ` · edited by you ${formatDateTime(p.editedAt)}`}
-        {fix.approvedAt && ` · approved ${formatDateTime(fix.approvedAt)}`}
-        {fix.executedAt && ` · done ${formatDateTime(fix.executedAt)}`}
+        {p.editedAt && `, edited by you ${formatDateTime(p.editedAt)}`}
+        {fix.approvedAt && `, approved ${formatDateTime(fix.approvedAt)}`}
+        {fix.executedAt && `, done ${formatDateTime(fix.executedAt)}`}
       </p>
+
+      <ConfirmDialog
+        open={rejecting}
+        title={`Reject the fix for invoice ${fix.invoiceNumber}?`}
+        confirmLabel="Reject fix"
+        danger
+        busy={busy === "reject"}
+        onConfirm={() => act("reject")}
+        onClose={() => setRejecting(false)}
+      >
+        <p>Nothing will be done. The invoice is marked as needing a person, and this fix won't be suggested again.</p>
+        <label className="mt-4 block">
+          <span className="font-medium text-ink">Reason (optional)</span>
+          <textarea
+            className={`mt-1.5 ${inputClass}`}
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="For example: we already called the buyer"
+          />
+        </label>
+      </ConfirmDialog>
     </Card>
   );
 }
@@ -371,17 +450,18 @@ export default function ApprovalsPage() {
   const [tab, setTab] = useState<Tab>("WAITING");
   const { data, error, loading, reload } = useApi<FixRow[]>("/fixes");
   const [preparing, setPreparing] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const toast = useToast();
 
   async function prepare() {
     setPreparing(true);
-    setMessage(null);
     try {
       const r = await apiFetch<PrepareResult>("/fixes/prepare", { method: "POST" });
-      setMessage(r.prepared > 0 ? `${r.prepared} new fixes prepared.` : "No new fixes — diagnose invoices first.");
+      if (r.prepared > 0) toast.success(`${plural(r.prepared, "new fix", "new fixes")} prepared`, "They're waiting for your approval.");
+      else toast.info("No new fixes", "Diagnose invoices first, or every diagnosed invoice already has a fix.");
       await reload();
+      announceChange();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not prepare fixes");
+      toast.error("Couldn't prepare fixes", errorText(err));
     } finally {
       setPreparing(false);
     }
@@ -391,20 +471,17 @@ export default function ApprovalsPage() {
   const groups: Record<Tab, FixRow[]> = {
     WAITING: all.filter((f) => f.status === "PENDING_APPROVAL"),
     TODO: all.filter((f) => f.status === "APPROVED"),
-    // Latest activity first, so a fix you just finished is at the top.
-    HISTORY: all
-      .filter((f) => !["PENDING_APPROVAL", "APPROVED"].includes(f.status))
-      .sort((a, b) => lastActivity(b) - lastActivity(a)),
+    HISTORY: all.filter((f) => !["PENDING_APPROVAL", "APPROVED"].includes(f.status)).sort((a, b) => lastActivity(b) - lastActivity(a)),
   };
   const tabs: [Tab, string][] = [
-    ["WAITING", `Waiting for approval (${groups.WAITING.length})`],
-    ["TODO", `To do (${groups.TODO.length})`],
-    ["HISTORY", `History (${groups.HISTORY.length})`],
+    ["WAITING", "Waiting for approval"],
+    ["TODO", "To do"],
+    ["HISTORY", "History"],
   ];
-  const empty: Record<Tab, [string, string]> = {
-    WAITING: ["Nothing to approve", "Run a full check on the Dashboard, or click “Prepare fixes”."],
-    TODO: ["Nothing to do", "Approved fixes appear here as a checklist."],
-    HISTORY: ["No history yet", "Finished and rejected fixes will show here."],
+  const empty: Record<Tab, { title: string; body: string; icon: "check" | "approve" | "history" }> = {
+    WAITING: { title: "Nothing to approve", body: "Run a full check on the dashboard, or prepare fixes for diagnosed invoices.", icon: "check" },
+    TODO: { title: "Your to-do list is empty", body: "When you approve a fix, its steps appear here as a checklist.", icon: "approve" },
+    HISTORY: { title: "No history yet", body: "Finished, rejected and replaced fixes are kept here.", icon: "history" },
   };
   const shown = groups[tab];
 
@@ -412,40 +489,48 @@ export default function ApprovalsPage() {
     <>
       <PageHeader
         title="Approvals"
-        subtitle="Fixes the assistant has prepared. Nothing happens until you approve."
+        subtitle="Fixes the assistant has prepared. Nothing happens until you approve one. Approved fixes become a checklist you work through, with the buyer email ready to send."
         action={
-          <Button variant="secondary" onClick={prepare} disabled={preparing}>
-            {preparing ? "Preparing…" : "Prepare fixes"}
+          <Button variant="secondary" icon="sparkle" onClick={prepare} loading={preparing}>
+            Prepare fixes
           </Button>
         }
       />
 
-      <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-        Approved fixes become a to-do list: you do the Ariba steps and send the ready-made email, then click “Mark as
-        done”. The invoice is marked Resolved automatically once QuickBooks shows it paid.
-      </p>
-      {message && <p className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">{message}</p>}
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset ${
-              tab === key ? "bg-blue-600 text-white ring-blue-600" : "bg-white text-slate-600 ring-slate-300 hover:bg-slate-50"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      <div role="tablist" aria-label="Fixes" className="mb-5 flex gap-6 border-b border-line">
+        {tabs.map(([key, label]) => {
+          const active = tab === key;
+          return (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(key)}
+              className={`-mb-px flex items-center gap-2 border-b-2 pb-3 text-sm transition-colors ${
+                active ? "border-ink font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink"
+              }`}
+            >
+              {label}
+              {data && (
+                <span className={`num rounded-full px-1.5 text-xs ${active ? "bg-brand text-brand-fg" : "bg-neutral-bg text-ink-2"}`}>
+                  {groups[key].length}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {loading && !data && <Loading />}
+      {loading && !data && <Loading rows={3} />}
       {error && <ErrorBox message={error} onRetry={reload} />}
-      {data && shown.length === 0 && <EmptyState title={empty[tab][0]}>{empty[tab][1]}</EmptyState>}
+      {data && shown.length === 0 && (
+        <EmptyState icon={empty[tab].icon} title={empty[tab].title}>
+          {empty[tab].body}
+        </EmptyState>
+      )}
       <div className="space-y-4">
         {shown.map((fix) => (
-          <FixCard key={`${fix.id}-${fix.status}`} fix={fix} onChanged={reload} />
+          <FixCard key={`${fix.id}-${fix.status}-${fix.payload?.editedAt ?? ""}`} fix={fix} onChanged={reload} />
         ))}
       </div>
     </>

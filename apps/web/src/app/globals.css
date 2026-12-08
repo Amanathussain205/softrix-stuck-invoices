@@ -1,5 +1,182 @@
 @import "tailwindcss";
 
+/*
+  Design tokens. Every colour in the app comes from here, so light and dark mode
+  change in one place. Pages use them as Tailwind classes: bg-paper, text-ink, border-line, ...
+*/
+:root {
+  --paper: #f2f4f1; /* app background: faint grey-green, like banknote paper */
+  --surface: #ffffff;
+  --surface-2: #f7f8f6;
+  --line: #dce1da;
+  --line-strong: #c3cbc1;
+  --ink: #16233a; /* text and main buttons: deep ink navy */
+  --ink-2: #4f5b6c;
+  --ink-3: #7d8696;
+  --brand: #16233a;
+  --brand-hover: #24355a;
+  --brand-fg: #ffffff;
+  --focus: #3b63d9;
+
+  --ok: #1d7550; /* money paid */
+  --ok-bg: #e2f1e9;
+  --warn: #a4520b; /* money stuck */
+  --warn-bg: #fbeedd;
+  --bad: #b42318;
+  --bad-bg: #fbe6e3;
+  --info: #2c52c4;
+  --info-bg: #e5ebfb;
+  --violet: #6a3dbd;
+  --violet-bg: #efe8fb;
+  --neutral: #4f5b6c;
+  --neutral-bg: #e9ece8;
+
+  --rail: #16233a; /* sidebar */
+  --rail-fg: #b9c4d8;
+  --rail-muted: #7f8ca5;
+  --rail-hover: rgb(255 255 255 / 0.07);
+  --rail-active: rgb(255 255 255 / 0.12);
+
+  --shadow: 0 1px 2px rgb(22 35 58 / 0.06);
+  --shadow-lg: 0 12px 32px -8px rgb(22 35 58 / 0.25);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0b1017;
+    --surface: #141c29;
+    --surface-2: #19222f;
+    --line: #253043;
+    --line-strong: #34425a;
+    --ink: #e7ebf1;
+    --ink-2: #a8b1c0;
+    --ink-3: #788396;
+    --brand: #e7ebf1;
+    --brand-hover: #ffffff;
+    --brand-fg: #0d131d;
+    --focus: #8aa6f5;
+
+    --ok: #56c995;
+    --ok-bg: #12281e;
+    --warn: #f0a560;
+    --warn-bg: #2b1f12;
+    --bad: #f08a7e;
+    --bad-bg: #2f1715;
+    --info: #8fa9f6;
+    --info-bg: #17213a;
+    --violet: #b99df1;
+    --violet-bg: #221a36;
+    --neutral: #a8b1c0;
+    --neutral-bg: #1e2735;
+
+    --rail: #142033;
+    --rail-fg: #a6b1c4;
+    --rail-muted: #6b778c;
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-fg: var(--brand-fg);
+  --color-focus: var(--focus);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-violet: var(--violet);
+  --color-violet-bg: var(--violet-bg);
+  --color-neutral: var(--neutral);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-rail: var(--rail);
+  --color-rail-fg: var(--rail-fg);
+  --color-rail-muted: var(--rail-muted);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-active: var(--rail-active);
+
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+}
+
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-paper text-ink antialiased;
+  font-feature-settings: "tnum" 0;
+}
+
+/* Money and counts line up in columns. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One visible focus style for everything you can reach with the keyboard. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--info-bg);
+  color: var(--ink);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes route-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: -200px 0;
+  }
+  to {
+    background-position: 200px 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
+  background-size: 400px 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
