@@ -104,7 +104,8 @@ function NavList({ onNavigate, inRail = false }: { onNavigate?: () => void; inRa
   };
 
   return (
-    <nav aria-label="Main" className="flex flex-col gap-0.5">
+    <nav aria-label="Main" className="flex flex-col gap-1">
+      <p className={`mb-1 px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-rail-muted/80 ${inRail ? fadeText : ""}`}>Workspace</p>
       {links.map((link) => {
         const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
         const count = link.count ? counts[link.count] : 0;
@@ -115,14 +116,14 @@ function NavList({ onNavigate, inRail = false }: { onNavigate?: () => void; inRa
               href={link.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`group relative flex items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                active ? "bg-rail-active text-white" : "text-rail-fg hover:bg-rail-hover hover:text-white"
+              className={`group relative flex items-center gap-3 overflow-hidden rounded-xl px-3 py-[9px] text-sm font-medium transition-[background-color,color,box-shadow] duration-200 ${
+                active
+                  ? "bg-rail-active text-white shadow-[inset_0_0_0_1px_var(--rail-edge),0_1px_2px_rgb(0_0_0/0.2)]"
+                  : "text-rail-fg hover:bg-rail-hover hover:text-white"
               }`}
             >
-              {/* the active page gets a small bar on its left edge */}
-              {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#56c995]" aria-hidden="true" />}
               <span className="relative">
-                <Icon name={link.icon} className={active ? "text-white" : "text-rail-muted group-hover:text-white"} />
+                <Icon name={link.icon} className={active ? "text-[#56c995]" : "text-rail-muted transition-colors group-hover:text-white"} />
                 {inRail && count > 0 && (
                   <span
                     className="absolute -right-1.5 -top-1.5 hidden h-2.5 w-2.5 rounded-full bg-[#f0a560] ring-2 ring-rail rail-collapsed:block"
@@ -133,7 +134,7 @@ function NavList({ onNavigate, inRail = false }: { onNavigate?: () => void; inRa
               <span className={`flex-1 whitespace-nowrap ${inRail ? fadeText : ""}`}>{link.label}</span>
               {count > 0 && (
                 <span
-                  className={`num min-w-6 rounded-full bg-white/15 px-1.5 text-center text-xs font-semibold text-white ${inRail ? fadeText : ""}`}
+                  className={`num min-w-6 rounded-full bg-white/10 px-1.5 text-center text-[11px] font-semibold leading-5 text-white ring-1 ring-inset ring-white/10 ${inRail ? fadeText : ""}`}
                   title={countTitle}
                 >
                   {count}
@@ -210,7 +211,7 @@ function PlanUsage({ onNavigate, inRail = false }: { onNavigate?: () => void; in
       <Link
         href="/pricing"
         onClick={onNavigate}
-        className="block rounded-lg bg-white/[0.06] px-3 py-2.5 transition-colors hover:bg-rail-hover"
+        className="block rounded-xl bg-white/[0.04] px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--rail-edge)] transition-colors hover:bg-rail-hover"
       >
         <span className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-white">{PLAN_NAMES[plan]} plan</span>
@@ -258,7 +259,7 @@ export function Sidebar() {
   return (
     <>
       {/* Phones and small tablets */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-rail px-4 lg:hidden">
+      <header className="rail-panel sticky top-0 z-30 flex h-14 items-center justify-between border-b border-rail-edge px-4 lg:hidden">
         <Logo />
         <button
           onClick={() => setOpen(true)}
@@ -273,7 +274,7 @@ export function Sidebar() {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button className="menu-backdrop absolute inset-0 bg-[rgb(13_19_29/0.5)]" onClick={() => setOpen(false)} aria-label="Close menu" />
-          <div className="menu-panel absolute inset-y-0 left-0 flex w-72 flex-col gap-6 bg-rail p-4 shadow-pop">
+          <div className="menu-panel rail-panel absolute inset-y-0 left-0 flex w-72 flex-col gap-6 p-4 shadow-pop">
             <div className="flex items-center justify-between">
               <Logo />
               <button
@@ -285,7 +286,7 @@ export function Sidebar() {
               </button>
             </div>
             <NavList onNavigate={() => setOpen(false)} />
-            <div className="mt-auto border-t border-white/10 pt-3">
+            <div className="mt-auto border-t border-rail-edge pt-3">
               <PlanUsage onNavigate={() => setOpen(false)} />
               <ThemeRow />
               <Account />
@@ -297,7 +298,7 @@ export function Sidebar() {
       {/* Laptops and desktops */}
       <aside
         id="app-sidebar"
-        className="rail sticky top-0 z-20 hidden h-screen w-64 shrink-0 flex-col gap-8 bg-rail px-3 py-5 transition-[width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] lg:flex rail-collapsed:w-[68px]"
+        className="rail rail-panel sticky top-3 z-20 my-3 ml-3 hidden h-[calc(100vh-1.5rem)] w-64 shrink-0 flex-col gap-7 rounded-2xl border border-rail-edge px-3 py-5 transition-[width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] lg:flex rail-collapsed:w-[68px]"
       >
         <div className="px-2 rail-collapsed:px-[7px]">
           <Logo inRail />
@@ -321,7 +322,7 @@ export function Sidebar() {
 
         <NavList inRail />
 
-        <div className="mt-auto border-t border-white/10 pt-3">
+        <div className="mt-auto border-t border-rail-edge pt-3">
           <PlanUsage inRail />
           <ThemeRow inRail />
           <Account inRail />
