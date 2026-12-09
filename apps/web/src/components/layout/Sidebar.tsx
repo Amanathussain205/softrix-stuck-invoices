@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "@/hooks/useApi";
-import { apiFetch, type InvoiceSummary, type Me } from "@/lib/api";
+import { apiFetch, type InvoiceSummary, type Me, type PlanInfo } from "@/lib/api";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ThemeSwitch } from "@/components/ui/Theme";
 
@@ -191,6 +191,45 @@ function Account({ inRail = false }: { inRail?: boolean }) {
   );
 }
 
+const PLAN_NAMES = { STARTER: "Starter", GROWTH: "Growth", ENTERPRISE: "Enterprise" } as const;
+
+// The supplier's plan and how much of its invoice limit is used, above the account row.
+function PlanUsage({ onNavigate, inRail = false }: { onNavigate?: () => void; inRail?: boolean }) {
+  const info = useApi<PlanInfo>("/billing/plan", { live: true });
+  if (!info.data) return null;
+  const { plan, trial, usage } = info.data;
+  const share = usage.limit ? usage.openInvoices / usage.limit : 0;
+  const bar = share >= 1 ? "bg-[#f08a7e]" : share >= 0.8 ? "bg-[#f0a560]" : "bg-[#56c995]";
+  const status = trial ? (trial.ended ? "Trial ended" : `Trial · ${trial.daysLeft} ${trial.daysLeft === 1 ? "day" : "days"} left`) : "Active";
+  const usageText = usage.limit
+    ? `${usage.openInvoices.toLocaleString("en-US")} of ${usage.limit.toLocaleString("en-US")} open invoices`
+    : `${usage.openInvoices.toLocaleString("en-US")} open invoices · no limit`;
+
+  return (
+    <div className={`mb-3 ${inRail ? "rail-collapsed:hidden" : ""}`}>
+      <Link
+        href="/pricing"
+        onClick={onNavigate}
+        className="block rounded-lg bg-white/[0.06] px-3 py-2.5 transition-colors hover:bg-rail-hover"
+      >
+        <span className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-white">{PLAN_NAMES[plan]} plan</span>
+          <span className={trial?.ended ? "text-[#f0a560]" : "text-rail-muted"}>{status}</span>
+        </span>
+        {usage.limit !== null && (
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+            <span className={`block h-full rounded-full ${bar}`} style={{ width: `${Math.min(100, Math.max(2, share * 100))}%` }} />
+          </span>
+        )}
+        <span className="mt-1.5 block text-[11px] text-rail-muted">
+          {usageText}
+          {share >= 1 && " · upgrade to track more"}
+        </span>
+      </Link>
+    </div>
+  );
+}
+
 function ThemeRow({ inRail = false }: { inRail?: boolean }) {
   return (
     <div className={`mb-2 flex items-center justify-between px-2 ${inRail ? "rail-collapsed:justify-center rail-collapsed:px-0" : ""}`}>
@@ -247,6 +286,7 @@ export function Sidebar() {
             </div>
             <NavList onNavigate={() => setOpen(false)} />
             <div className="mt-auto border-t border-white/10 pt-3">
+              <PlanUsage onNavigate={() => setOpen(false)} />
               <ThemeRow />
               <Account />
             </div>
@@ -282,6 +322,7 @@ export function Sidebar() {
         <NavList inRail />
 
         <div className="mt-auto border-t border-white/10 pt-3">
+          <PlanUsage inRail />
           <ThemeRow inRail />
           <Account inRail />
         </div>

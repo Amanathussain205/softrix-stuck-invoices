@@ -1,7 +1,9 @@
 // Plans and prices shown on the Plans page. Prices exclude VAT / sales tax.
 // Yearly billing = 10 months' price (2 months free).
 
-export type PlanId = "STARTER" | "GROWTH" | "ENTERPRISE";
+import type { PlanId } from "@softrix/shared";
+
+export type { PlanId };
 export type Billing = "MONTHLY" | "YEARLY";
 export type Currency = "USD" | "EUR";
 

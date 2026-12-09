@@ -201,6 +201,12 @@ export interface Me {
   loginDisabled: boolean;
 }
 
+export interface PlanInfo {
+  plan: import("@softrix/shared").PlanId;
+  trial: { endsAt: string; daysLeft: number; ended: boolean } | null;
+  usage: { openInvoices: number; limit: number | null };
+}
+
 // Every request goes to /api/..., which next.config.ts forwards to the API server.
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, { ...init, cache: "no-store" });

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "@/lib/api";
-import { announceChange } from "@/hooks/useApi";
+import { apiFetch, type PlanInfo } from "@/lib/api";
+import { announceChange, useApi } from "@/hooks/useApi";
 import {
   type Billing,
   COMPARISON,
@@ -58,11 +58,15 @@ function PlanCard({
   plan,
   billing,
   currency,
+  current,
+  onTrial,
   onChoose,
 }: {
   plan: Plan;
   billing: Billing;
   currency: Currency;
+  current: boolean;
+  onTrial: boolean;
   onChoose: (plan: Plan) => void;
 }) {
   const price = pricePerMonth(plan, billing, currency);
@@ -76,7 +80,14 @@ function PlanCard({
       {plan.popular && (
         <span className="absolute -top-3 left-6 rounded-full bg-ink px-3 py-1 text-xs font-semibold text-paper">Most popular</span>
       )}
-      <h2 className="text-lg font-semibold">{plan.name}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{plan.name}</h2>
+        {current && (
+          <Badge tone="ok" dot>
+            {onTrial ? "Your trial" : "Your plan"}
+          </Badge>
+        )}
+      </div>
       <p className="mt-1 min-h-10 text-sm text-ink-2">{plan.tagline}</p>
 
       <div className="mt-5 min-h-[72px]">
@@ -102,10 +113,11 @@ function PlanCard({
 
       <Button
         className="mt-5 w-full"
-        variant={plan.popular ? "primary" : "secondary"}
+        variant={plan.popular && !current ? "primary" : "secondary"}
         onClick={() => onChoose(plan)}
+        disabled={current && !onTrial}
       >
-        {plan.cta}
+        {current ? (onTrial ? `Keep ${plan.name} after the trial` : "Current plan") : plan.cta}
       </Button>
 
       <ul className="mt-6 flex flex-col gap-2.5 border-t border-line pt-5 text-sm">
@@ -254,6 +266,8 @@ export default function PricingPage() {
   const [billing, setBilling] = useState<Billing>("MONTHLY");
   const [currency, setCurrency] = useState<Currency>("USD");
   const [chosen, setChosen] = useState<Plan | null>(null);
+  const mine = useApi<PlanInfo>("/billing/plan", { live: true }).data;
+  const myPlan = mine ? PLANS.find((p) => p.id === mine.plan) : undefined;
 
   return (
     <>
@@ -261,6 +275,24 @@ export default function PricingPage() {
         title="Plans and pricing"
         subtitle="One stuck invoice paid usually covers a year of the tool. Start with 14 days free, then pick the plan that fits your invoice volume."
       />
+
+      {mine && myPlan && (
+        <Card className="mb-6 flex flex-col gap-1 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            You're on <span className="font-semibold">{myPlan.name}</span>
+            {mine.trial
+              ? mine.trial.ended
+                ? " — your free trial has ended. Choose a plan to keep your checks running."
+                : ` — free trial, ${mine.trial.daysLeft} ${mine.trial.daysLeft === 1 ? "day" : "days"} left.`
+              : "."}
+          </p>
+          <p className="num text-ink-2">
+            {mine.usage.limit
+              ? `${mine.usage.openInvoices} of ${mine.usage.limit} open invoices used`
+              : `${mine.usage.openInvoices} open invoices · no limit`}
+          </p>
+        </Card>
+      )}
 
       <div className="mb-8 flex flex-wrap items-center gap-3">
         <Segmented
@@ -293,7 +325,15 @@ export default function PricingPage() {
 
       <div className="grid gap-5 lg:grid-cols-3 lg:items-center">
         {PLANS.map((plan) => (
-          <PlanCard key={plan.id} plan={plan} billing={billing} currency={currency} onChoose={setChosen} />
+          <PlanCard
+            key={plan.id}
+            plan={plan}
+            billing={billing}
+            currency={currency}
+            current={mine?.plan === plan.id}
+            onTrial={!!mine?.trial}
+            onChoose={setChosen}
+          />
         ))}
       </div>
 
