@@ -1,5 +1,6 @@
+import { sql } from "drizzle-orm";
 import { pgTable, uuid, text, timestamp, unique } from "drizzle-orm/pg-core";
-import { connectionProviderEnum, connectionStatusEnum, documentTypeEnum } from "./enums";
+import { connectionProviderEnum, connectionStatusEnum, documentTypeEnum, planEnum } from "./enums";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -11,6 +12,9 @@ export const suppliers = pgTable("suppliers", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash"), // scrypt hash for login; null until a password is set
+  plan: planEnum("plan").notNull().default("GROWTH"),
+  // End of the free trial (14 days from sign-up); null = paying, no trial.
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }).default(sql`now() + interval '14 days'`),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

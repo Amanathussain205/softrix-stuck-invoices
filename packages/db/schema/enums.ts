@@ -9,6 +9,7 @@ import {
   EVIDENCE_SOURCES,
   DOCUMENT_TYPES,
   AUDIT_ACTORS,
+  PLAN_IDS,
 } from "@softrix/shared";
 
 // Postgres enums built from the shared lists, so the database and the code
@@ -22,3 +23,4 @@ export const connectionStatusEnum = pgEnum("connection_status", CONNECTION_STATU
 export const evidenceSourceEnum = pgEnum("evidence_source", EVIDENCE_SOURCES);
 export const documentTypeEnum = pgEnum("document_type", DOCUMENT_TYPES);
 export const auditActorEnum = pgEnum("audit_actor", AUDIT_ACTORS);
+export const planEnum = pgEnum("plan", PLAN_IDS);
