@@ -6,14 +6,17 @@ import { Icon, type IconName } from "./Icon";
 export type ThemeChoice = "light" | "dark" | "system";
 const KEY = "sia-theme";
 
-// Runs in <head> before the page is drawn, so a dark-mode user never sees a white flash.
+// Runs in <head> before the page is drawn, so a dark-mode user never sees a white flash,
+// and a collapsed sidebar never opens and snaps shut on reload (data-rail on <html>).
 // It also keeps following the computer's setting while the choice is "system".
 export const themeScript = `(function(){try{
 var k="${KEY}",m=window.matchMedia("(prefers-color-scheme: dark)");
 function apply(){var c=localStorage.getItem(k)||"system";
 document.documentElement.dataset.theme=c==="dark"||(c==="system"&&m.matches)?"dark":"light";}
 apply();m.addEventListener("change",apply);window.addEventListener("storage",function(e){if(e.key===k)apply();});
-}catch(e){}})();`;
+}catch(e){}
+try{document.documentElement.dataset.rail=localStorage.getItem("sia-rail")==="collapsed"?"collapsed":"open";}catch(e){}
+})();`;
 
 function readChoice(): ThemeChoice {
   try {
@@ -50,7 +53,7 @@ export function ThemeSwitch({ tone = "page" }: { tone?: "rail" | "page" }) {
   const off = tone === "rail" ? "text-rail-muted hover:text-white" : "text-ink-3 hover:text-ink";
 
   return (
-    <div role="radiogroup" aria-label="Theme" className={`inline-flex gap-0.5 rounded-lg p-0.5 ${box}`}>
+    <div role="radiogroup" aria-label="Theme" className={`inline-flex gap-0.5 rounded-lg p-0.5 ${box} ${tone === "rail" ? "rail-collapsed:flex-col" : ""}`}>
       {OPTIONS.map((o) => (
         <button
           key={o.value}
