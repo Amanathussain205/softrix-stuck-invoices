@@ -8,11 +8,11 @@
   change in one place. Pages use them as Tailwind classes: bg-paper, text-ink, border-line, ...
 */
 :root {
-  --paper: #f2f4f1; /* app background: faint grey-green, like banknote paper */
+  --paper: #f3f5f2; /* app background: faint grey-green, like banknote paper */
   --surface: #ffffff;
-  --surface-2: #f7f8f6;
-  --line: #dce1da;
-  --line-strong: #c3cbc1;
+  --surface-2: #f8f9f7;
+  --line: #e3e7e1; /* hairline borders */
+  --line-strong: #ccd3ca;
   --ink: #16233a; /* text and main buttons: deep ink navy */
   --ink-2: #4f5b6c;
   --ink-3: #7d8696;
@@ -34,24 +34,27 @@
   --neutral: #4f5b6c;
   --neutral-bg: #e9ece8;
 
-  --rail: #16233a; /* sidebar */
+  --rail: #14213a; /* sidebar */
+  --rail-top: #1b2b48; /* sidebar gradient, top */
   --rail-fg: #b9c4d8;
   --rail-muted: #7f8ca5;
-  --rail-hover: rgb(255 255 255 / 0.07);
-  --rail-active: rgb(255 255 255 / 0.12);
+  --rail-hover: rgb(255 255 255 / 0.06);
+  --rail-active: rgb(255 255 255 / 0.09);
+  --rail-edge: rgb(255 255 255 / 0.07);
+  --glow: rgb(59 99 217 / 0.06); /* faint light behind the top of every page */
 
-  --shadow: 0 1px 2px rgb(22 35 58 / 0.06);
-  --shadow-lg: 0 12px 32px -8px rgb(22 35 58 / 0.25);
+  --shadow: 0 1px 2px rgb(22 35 58 / 0.04), 0 2px 6px -2px rgb(22 35 58 / 0.05);
+  --shadow-lg: 0 16px 40px -12px rgb(22 35 58 / 0.22), 0 2px 6px -2px rgb(22 35 58 / 0.06);
   color-scheme: light;
 }
 
 /* Dark theme. ThemeScript sets data-theme on <html> from your choice (or your system setting). */
 :root[data-theme="dark"] {
-  --paper: #0b1017;
-  --surface: #141c29;
-  --surface-2: #19222f;
-  --line: #253043;
-  --line-strong: #34425a;
+  --paper: #090d14;
+  --surface: #111824;
+  --surface-2: #161e2b;
+  --line: #1f2939;
+  --line-strong: #2e3a4f;
   --ink: #e7ebf1;
   --ink-2: #a8b1c0;
   --ink-3: #788396;
@@ -73,12 +76,15 @@
   --neutral: #a8b1c0;
   --neutral-bg: #1e2735;
 
-  --rail: #142033;
+  --rail: #0d1420;
+  --rail-top: #131d2f;
   --rail-fg: #a6b1c4;
   --rail-muted: #6b778c;
+  --rail-edge: rgb(255 255 255 / 0.06);
+  --glow: rgb(138 166 245 / 0.06);
 
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  --shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 18px 40px -12px rgb(0 0 0 / 0.7);
   color-scheme: dark;
 }
 
@@ -114,6 +120,7 @@
   --color-rail-muted: var(--rail-muted);
   --color-rail-hover: var(--rail-hover);
   --color-rail-active: var(--rail-active);
+  --color-rail-edge: var(--rail-edge);
 
   --shadow-card: var(--shadow);
   --shadow-pop: var(--shadow-lg);
@@ -122,6 +129,20 @@
 body {
   @apply bg-paper text-ink antialiased;
   font-feature-settings: "tnum" 0;
+  /* a soft light at the top of the page, so the background isn't flat */
+  background-image: radial-gradient(1100px 420px at 75% -120px, var(--glow), transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* The desktop sidebar: a floating panel with a gentle top-to-bottom gradient and a hairline edge. */
+.rail-panel {
+  background:
+    radial-gradient(240px 160px at 0% 0%, rgb(86 201 149 / 0.08), transparent 70%),
+    linear-gradient(180deg, var(--rail-top), var(--rail));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 20px 40px -20px rgb(13 19 29 / 0.55);
 }
 
 /* Money and counts line up in columns. */

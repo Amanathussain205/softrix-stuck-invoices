@@ -579,21 +579,21 @@ export default function DashboardPage() {
             Waiting for your approval
           </SectionTitle>
           {waiting.data ? (
-            <div data-enter="side-card" className="spotlight spotlight-lift rounded-xl">
+            <div data-enter="side-card" className="spotlight spotlight-lift rounded-2xl">
               <WaitingForYou fixes={waiting.data} />
             </div>
           ) : (
-            <Skeleton className="h-56 rounded-xl" />
+            <Skeleton className="h-56 rounded-2xl" />
           )}
         </div>
         <div className="lg:col-span-2">
           <SectionTitle enter>Why money is stuck</SectionTitle>
           {recovery.data ? (
-            <div data-enter="side-card" className="spotlight spotlight-lift rounded-xl">
+            <div data-enter="side-card" className="spotlight spotlight-lift rounded-2xl">
               <WhyStuck data={recovery.data} />
             </div>
           ) : (
-            <Skeleton className="h-56 rounded-xl" />
+            <Skeleton className="h-56 rounded-2xl" />
           )}
         </div>
       </div>
@@ -610,7 +610,7 @@ export default function DashboardPage() {
       </SectionTitle>
       {all.data ? (
         open.length > 0 ? (
-          <div data-enter="table" className="spotlight rounded-xl">
+          <div data-enter="table" className="spotlight rounded-2xl">
             <InvoiceTable enterRows rows={[...open].sort((a, b) => b.daysOverdue - a.daysOverdue).slice(0, 6)} />
           </div>
         ) : (
@@ -627,7 +627,7 @@ export default function DashboardPage() {
           </EmptyState>
         )
       ) : (
-        <Skeleton className="h-64 rounded-xl" />
+        <Skeleton className="h-64 rounded-2xl" />
       )}
     </div>
   );

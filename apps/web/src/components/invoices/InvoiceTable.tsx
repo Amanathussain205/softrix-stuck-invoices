@@ -64,7 +64,7 @@ export function InvoiceTable({
 
   return (
     <>
-      <div className="hidden overflow-hidden rounded-xl border border-line bg-surface shadow-card md:block">
+      <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-line bg-surface-2 text-xs text-ink-2">
             <tr>
@@ -117,7 +117,7 @@ export function InvoiceTable({
           <li key={row.id} {...enter}>
             <Link
               href={`/invoices/${row.id}`}
-              className="block rounded-xl border border-line bg-surface p-4 shadow-card active:bg-surface-2"
+              className="block rounded-2xl border border-line bg-surface p-4 shadow-card active:bg-surface-2"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
