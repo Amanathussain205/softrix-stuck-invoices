@@ -63,6 +63,11 @@ function describe(row: AuditRow): { text: string; icon: IconName } {
       return { text: `Deleted ${str(d.fileName)}`, icon: "trash" };
     case "GMAIL_DRAFT_CREATED":
       return { text: `Saved the buyer email${inv(d)} as a Gmail draft`, icon: "mail" };
+    case "PLAN_REQUESTED":
+      return {
+        text: `Requested the ${humanize(str(d.plan))} plan (${str(d.billing).toLowerCase()}, ${str(d.currency)})`,
+        icon: "tag",
+      };
     default:
       return { text: humanize(row.action), icon: "history" };
   }

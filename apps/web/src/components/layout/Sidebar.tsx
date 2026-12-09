@@ -15,6 +15,7 @@ const links: { href: string; label: string; icon: IconName; count?: "approvals" 
   { href: "/documents", label: "Documents", icon: "document" },
   { href: "/connections", label: "Connections", icon: "plug" },
   { href: "/audit-log", label: "Activity", icon: "history" },
+  { href: "/pricing", label: "Plans", icon: "tag" },
 ];
 
 /*
