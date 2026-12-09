@@ -64,10 +64,21 @@ export function EmptyState({
   );
 }
 
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  subtitle,
+  action,
+  eyebrow,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+  eyebrow?: React.ReactNode; // a small line above the title (the dashboard's greeting)
+}) {
   return (
     <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
+        {eyebrow && <div className="mb-2">{eyebrow}</div>}
         <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
         {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-ink-2">{subtitle}</p>}
       </div>

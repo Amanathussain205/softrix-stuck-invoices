@@ -93,6 +93,10 @@ function MoneyRoute({ summary, celebrate }: { summary: InvoiceSummary; celebrate
   const widths = stages.map((st) => (all > 0 && st.total > 0 ? Math.max(1.5, (st.total / all) * 100) : 0));
   const lastVisible = widths.reduce((last, w, i) => (w > 0 ? i : last), -1);
 
+  // Pointing at a stop (or a part of the bar) lights up that stage and dims the rest.
+  const [focus, setFocus] = useState<string | null>(null);
+  const dim = (key: string) => focus !== null && focus !== key;
+
   const barRef = useRef<HTMLDivElement>(null);
   const sheenRef = useRef<HTMLDivElement>(null);
   const paidDotRef = useRef<HTMLSpanElement>(null);
@@ -135,8 +139,11 @@ function MoneyRoute({ summary, celebrate }: { summary: InvoiceSummary; celebrate
     <section
       data-enter="route-card"
       aria-labelledby="route-title"
-      className="rounded-2xl border border-line bg-surface p-6 shadow-card sm:p-8"
+      className="spotlight relative isolate rounded-2xl border border-line bg-surface p-6 shadow-card sm:p-8"
     >
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-2xl" aria-hidden="true">
+        <div className="route-aura absolute inset-0" />
+      </div>
       <h2
         id="route-title"
         data-rise="route-title"
@@ -174,7 +181,11 @@ function MoneyRoute({ summary, celebrate }: { summary: InvoiceSummary; celebrate
               key={st.key}
               data-enter={widths[i] > 0 ? "route-seg" : undefined}
               data-stage={st.key}
-              className={`${st.color} h-full transition-[width,margin] duration-[1100ms] ease-[cubic-bezier(.65,0,.35,1)]`}
+              onPointerEnter={() => setFocus(st.key)}
+              onPointerLeave={() => setFocus(null)}
+              className={`${st.color} ${st.key !== "paid" && st.total > 0 ? "seg-flow" : ""} relative h-full overflow-hidden transition-[width,margin,opacity] ease-[cubic-bezier(.65,0,.35,1)] [transition-duration:1100ms,1100ms,250ms] ${
+                dim(st.key) ? "opacity-30" : ""
+              }`}
               style={{ width: `${widths[i]}%`, marginRight: widths[i] > 0 && i < lastVisible ? 3 : 0 }}
               title={`${st.label}: ${formatMoney(st.total)}`}
             />
@@ -192,7 +203,15 @@ function MoneyRoute({ summary, celebrate }: { summary: InvoiceSummary; celebrate
         {stages.map((st, i) => {
           const isPaid = st.key === "paid";
           return (
-            <li key={st.key} data-enter="route-stop" className="relative">
+            <li
+              key={st.key}
+              data-enter="route-stop"
+              className={`relative transition-opacity duration-300 ${dim(st.key) ? "opacity-45" : ""}`}
+              onPointerEnter={() => setFocus(st.key)}
+              onPointerLeave={() => setFocus(null)}
+              onFocus={() => setFocus(st.key)}
+              onBlur={() => setFocus(null)}
+            >
               {isPaid && celebrate && (
                 <span
                   key={celebrate.key}
@@ -205,7 +224,11 @@ function MoneyRoute({ summary, celebrate }: { summary: InvoiceSummary; celebrate
               <Link href={`/invoices?stage=${st.key}`} className="group block rounded-lg outline-offset-4" title={st.hint}>
                 <span className="flex items-center gap-2 text-sm text-ink-2 group-hover:text-ink">
                   <span className="relative h-2.5 w-2.5" aria-hidden="true">
-                    <span className={`absolute inset-0 rounded-full ${st.color}`} />
+                    <span
+                      className={`absolute inset-0 rounded-full ${st.color} transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] ${
+                        focus === st.key ? "scale-[1.6]" : ""
+                      }`}
+                    />
                     {isPaid && <span ref={paidDotRef} className="absolute inset-0 rounded-full bg-ok opacity-0" />}
                   </span>
                   {st.label}
@@ -241,7 +264,7 @@ function WaitingForYou({ fixes }: { fixes: FixRow[] }) {
       <ul className="divide-y divide-line">
         {fixes.slice(0, 5).map((f) => (
           <li key={f.id} data-enter="side-item">
-            <Link href="/approvals" className="flex items-start gap-3 px-5 py-4 transition-colors hover:bg-surface-2">
+            <Link href="/approvals" className="group flex items-start gap-3 px-5 py-4 transition-colors hover:bg-surface-2">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="num font-semibold">{f.invoiceNumber}</span>
@@ -251,6 +274,11 @@ function WaitingForYou({ fixes }: { fixes: FixRow[] }) {
                 <p className="mt-1 line-clamp-2 text-sm text-ink-2">{f.summary}</p>
               </div>
               <span className="num shrink-0 text-sm font-semibold">{formatMoney(f.amount, f.currency)}</span>
+              <Icon
+                name="chevronRight"
+                size={16}
+                className="mt-0.5 -ml-1 -translate-x-1 text-ink-3 opacity-0 transition-[opacity,transform] duration-200 group-hover:translate-x-0 group-hover:opacity-100"
+              />
             </Link>
           </li>
         ))}
@@ -266,7 +294,7 @@ function WaitingForYou({ fixes }: { fixes: FixRow[] }) {
 
 function WhyStuck({ data }: { data: RecoveryNumbers }) {
   const biggest = Math.max(1, ...data.stuckByCause.map((c) => c.total));
-  const rate = data.recoveryRate === null ? "—" : `${Math.round(data.recoveryRate * 100)}%`;
+  const percent = (n: number) => `${Math.round(n)}%`;
   return (
     <Card>
       {data.stuckByCause.length === 0 ? (
@@ -276,7 +304,7 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
           {data.stuckByCause.map((c) => {
             const label = c.cause === "NOT_DIAGNOSED" ? "Not diagnosed yet" : causeInfo[c.cause].label;
             return (
-              <li key={c.cause} data-enter="side-item">
+              <li key={c.cause} data-enter="side-item" className="group/bar">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="text-ink-2">
                     {label} <span className="num text-ink-3">({c.count})</span>
@@ -286,7 +314,7 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-bg">
                   <div
                     data-enter="bar"
-                    className="h-full rounded-full bg-warn transition-[width] duration-[1100ms] ease-[cubic-bezier(.65,0,.35,1)]"
+                    className="h-full rounded-full bg-warn transition-[width,filter] ease-[cubic-bezier(.65,0,.35,1)] [transition-duration:1100ms,200ms] group-hover/bar:brightness-125"
                     style={{ width: `${Math.max(2, (c.total / biggest) * 100)}%` }} />
                 </div>
               </li>
@@ -298,7 +326,9 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
       <dl data-enter="stats" className="mt-6 grid grid-cols-3 gap-3 border-t border-line pt-5 text-sm">
         <div>
           <dt className="text-ink-3">Recovery rate</dt>
-          <dd className="num mt-0.5 text-lg font-semibold">{rate}</dd>
+          <dd className="num mt-0.5 text-lg font-semibold">
+            {data.recoveryRate === null ? "—" : <CountUp value={data.recoveryRate * 100} format={percent} delay={1300} duration={1000} />}
+          </dd>
         </div>
         <div>
           <dt className="text-ink-3">Fix to payment</dt>
@@ -313,6 +343,51 @@ function WhyStuck({ data }: { data: RecoveryNumbers }) {
       </dl>
     </Card>
   );
+}
+
+function greeting(hour: number) {
+  if (hour < 5) return "Working late";
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+// "Good morning, Amanat · Wednesday 9 December" with a pulsing Live dot (the numbers refresh on their own).
+function Greeting({ name }: { name?: string }) {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!now) return <div className="h-5" />;
+  const first = name?.split(/\s+/)[0];
+  const day = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
+      <span>
+        {greeting(now.getHours())}
+        {first ? `, ${first}` : ""} <span className="text-ink-3">· {day}</span>
+      </span>
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-medium text-ok shadow-card">
+        <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+          <span className="live-ping absolute inset-0 rounded-full bg-ok" />
+          <span className="relative h-1.5 w-1.5 rounded-full bg-ok" />
+        </span>
+        Live
+      </span>
+    </p>
+  );
+}
+
+// The spotlight cards follow the pointer: one listener for the whole page, which moves
+// the light on whichever .spotlight card is under it.
+function moveSpotlight(e: React.PointerEvent) {
+  const card = (e.target as HTMLElement).closest<HTMLElement>(".spotlight");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  card.style.setProperty("--my", `${e.clientY - r.top}px`);
 }
 
 export default function DashboardPage() {
@@ -439,9 +514,17 @@ export default function DashboardPage() {
   const open = (all.data ?? []).filter((r) => r.status !== "RESOLVED");
 
   return (
-    <div ref={ref} className={entering && ready ? "entering" : ""}>
+    <div ref={ref} className={entering && ready ? "entering" : ""} onPointerMove={moveSpotlight}>
+      {running && (
+        <div
+          className="scan-bar fixed inset-x-0 top-0 z-50 h-[3px] overflow-hidden bg-transparent"
+          role="progressbar"
+          aria-label="Running full check"
+        />
+      )}
       <div data-enter="header">
       <PageHeader
+        eyebrow={<Greeting name={me.data?.name} />}
         title="Dashboard"
         subtitle="Where your overdue money is, and what needs you next."
         action={
@@ -461,8 +544,8 @@ export default function DashboardPage() {
             </button>
           </div>
           <ol className="mt-3 space-y-2">
-            {steps.map((st) => (
-              <li key={st.step} className="flex items-start gap-3 text-sm">
+            {steps.map((st, i) => (
+              <li key={st.step} className="step-in flex items-start gap-3 text-sm" style={{ animationDelay: `${i * 110}ms` }}>
                 <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${stepIcon[st.status].className}`}>
                   <Icon name={stepIcon[st.status].icon} size={12} />
                 </span>
@@ -496,7 +579,7 @@ export default function DashboardPage() {
             Waiting for your approval
           </SectionTitle>
           {waiting.data ? (
-            <div data-enter="side-card">
+            <div data-enter="side-card" className="spotlight spotlight-lift rounded-xl">
               <WaitingForYou fixes={waiting.data} />
             </div>
           ) : (
@@ -506,7 +589,7 @@ export default function DashboardPage() {
         <div className="lg:col-span-2">
           <SectionTitle enter>Why money is stuck</SectionTitle>
           {recovery.data ? (
-            <div data-enter="side-card">
+            <div data-enter="side-card" className="spotlight spotlight-lift rounded-xl">
               <WhyStuck data={recovery.data} />
             </div>
           ) : (
@@ -527,7 +610,7 @@ export default function DashboardPage() {
       </SectionTitle>
       {all.data ? (
         open.length > 0 ? (
-          <div data-enter="table">
+          <div data-enter="table" className="spotlight rounded-xl">
             <InvoiceTable enterRows rows={[...open].sort((a, b) => b.daysOverdue - a.daysOverdue).slice(0, 6)} />
           </div>
         ) : (
