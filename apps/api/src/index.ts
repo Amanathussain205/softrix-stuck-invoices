@@ -10,6 +10,7 @@ import { fixesRouter } from "./routes/fixes";
 import { pipelineRouter } from "./routes/pipeline";
 import { documentsRouter } from "./routes/documents";
 import { sessionRouter } from "./routes/auth/session";
+import { billingRouter } from "./routes/billing";
 import { requireLogin } from "./services/session";
 
 const db = createDb();
@@ -38,6 +39,7 @@ app.use("/invoices", invoicesRouter(db));
 app.use("/audit", auditRouter(db));
 app.use("/fixes", fixesRouter(db));
 app.use("/pipeline", pipelineRouter(db));
+app.use("/billing", billingRouter(db));
 
 // Unknown addresses answer 404 as JSON (not an HTML page).
 app.use((_req, res) => {
