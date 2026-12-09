@@ -10,3 +10,6 @@ storage/
 *.tsbuildinfo
 next-env.d.ts
 .env.production
+
+# Local copy of .env kept while trying Neon (holds secrets)
+.env.local-backup
