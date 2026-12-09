@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   devIndicators: { position: "bottom-right" },
   // The browser calls /api/... on the dashboard; Next.js forwards it to the API server.
   // This avoids cross-origin (CORS) setup between port 3000 and port 4000.
+  // "Run full check" can take over a minute (QuickBooks, Gmail, AI and an online database),
+  // longer than the 30-second default for forwarded requests, which ended in "socket hang up".
+  experimental: { proxyTimeout: 180_000 },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
   },
