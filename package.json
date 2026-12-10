@@ -23,6 +23,8 @@
     "db:migrate": "npm run db:migrate -w @softrix/db",
     "db:check": "npm run db:check -w @softrix/db",
     "db:copy-local": "npm run db:copy-local -w @softrix/db --",
+    "db:backup": "npm run db:backup -w @softrix/db",
+    "db:clear-invoices": "npm run db:clear-invoices -w @softrix/db --",
     "set-password": "npm run set-password -w @softrix/api --",
     "create-supplier": "npm run create-supplier -w @softrix/api --",
     "prod:up": "docker compose -f infra/docker-compose.prod.yml --env-file .env.production up -d --build",

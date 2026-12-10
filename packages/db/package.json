@@ -11,7 +11,9 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx seed/seed.ts",
     "db:check": "tsx tools/check.ts",
-    "db:copy-local": "tsx tools/copy-local.ts"
+    "db:copy-local": "tsx tools/copy-local.ts",
+    "db:backup": "tsx tools/backup.ts",
+    "db:clear-invoices": "tsx tools/clear-invoices.ts"
   },
   "dependencies": {
     "@softrix/shared": "*",

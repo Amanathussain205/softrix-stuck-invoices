@@ -13,3 +13,6 @@ next-env.d.ts
 
 # Local copy of .env kept while trying Neon (holds secrets)
 .env.local-backup
+
+# Database backups (hold emails and encrypted connection tokens)
+backups/
