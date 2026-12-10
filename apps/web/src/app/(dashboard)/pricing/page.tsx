@@ -6,6 +6,7 @@ import { announceChange, useApi } from "@/hooks/useApi";
 import {
   type Billing,
   COMPARISON,
+  FAQ,
   type Currency,
   money,
   PLANS,
@@ -238,29 +239,6 @@ function Cell({ value }: { value: string | boolean }) {
   if (value === false) return <span className="text-ink-3" aria-label="Not included">—</span>;
   return <span>{value}</span>;
 }
-
-const FAQ = [
-  {
-    q: "Is there a free trial?",
-    a: "Yes. Every plan starts with 14 days free, no card needed. You keep your connections and data when the trial ends.",
-  },
-  {
-    q: "Do prices include VAT or sales tax?",
-    a: "No. EU businesses with a valid VAT number are billed without VAT (reverse charge); others pay their country's VAT. US sales tax is added where it applies.",
-  },
-  {
-    q: "Where is my data stored?",
-    a: "In a managed Postgres database. Enterprise customers can choose a US or EU data region. QuickBooks and Gmail access keys are encrypted (AES-256).",
-  },
-  {
-    q: "Does the tool ever send emails or change invoices without me?",
-    a: "No. Every fix waits for your approval, and buyer emails are saved as Gmail drafts for you to send.",
-  },
-  {
-    q: "Can I change or cancel my plan?",
-    a: "Any time. Upgrades start right away; downgrades and cancellations take effect at the end of the billing period.",
-  },
-];
 
 export default function PricingPage() {
   const [billing, setBilling] = useState<Billing>("MONTHLY");
