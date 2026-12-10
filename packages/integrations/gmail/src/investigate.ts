@@ -13,6 +13,10 @@ export interface GmailSearchResult {
   newEvidence: number;
 }
 
+// Emails that are not evidence from the buyer: the supplier's own sent mail and drafts
+// (e.g. a fix email they sent) and bounce messages, which quote that same sent email.
+export const NOT_BUYER_EMAIL = "-from:me -in:drafts -from:mailer-daemon -from:postmaster";
+
 // Gmail search for one invoice number. Bare numbers like "1037" match too much
 // (phone numbers, prices), so we look for them next to the word "invoice".
 export function buildInvoiceQuery(invoiceNumber: string): string {
@@ -21,7 +25,7 @@ export function buildInvoiceQuery(invoiceNumber: string): string {
   const phrases = hasLetters
     ? [`"${num}"`]
     : [`"invoice ${num}"`, `"invoice #${num}"`, `"invoice no ${num}"`, `"inv ${num}"`, `"inv-${num}"`];
-  return `(${phrases.join(" OR ")}) newer_than:1y`;
+  return `(${phrases.join(" OR ")}) newer_than:1y ${NOT_BUYER_EMAIL}`;
 }
 
 // Workflow step 2 (Investigate, Gmail half): find emails about each open invoice
