@@ -22,6 +22,13 @@ const DEMO_INVOICES: Record<string, Omit<AribaInvoiceView, "invoiceNumber" | "fo
   "1024": { status: "REJECTED", buyerComment: "Rejected by buyer because the PO number is missing on the invoice." },
   "1021": { status: "ON_HOLD", buyerComment: "On hold. Please upload an updated W-9 form before this invoice can be processed." },
   "1022": { status: "AWAITING_APPROVAL", buyerComment: "Invoice is pending approval with the Finance Manager." },
+  // Demo invoices made by `npm run demo:invoices`, one for each cause.
+  "2041": { status: "ON_HOLD", buyerComment: "Buyer disputes the hours billed: our timesheet does not match the 60 hours on this invoice." },
+  "2042": { status: "ON_HOLD", buyerComment: "On hold until a current certificate of insurance is uploaded to the supplier profile." },
+  "2043": { status: "REJECTED", buyerComment: "Rejected: the invoice amount is higher than purchase order PO-7781 allows." },
+  "2044": { status: "APPROVED", buyerComment: "Invoice approved on Net 30 terms; payment is scheduled for the next payment run." },
+  "2045": { status: "NOT_FOUND", buyerComment: null },
+  "2046": { status: "AWAITING_APPROVAL", buyerComment: "Invoice is waiting for approval from the regional director." },
 };
 
 function digits(invoiceNumber: string): string {

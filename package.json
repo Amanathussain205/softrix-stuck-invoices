@@ -18,6 +18,7 @@
     "investigate:gmail": "npm run investigate:gmail -w @softrix/worker",
     "diagnose": "npm run diagnose -w @softrix/worker",
     "pipeline": "npm run pipeline -w @softrix/worker",
+    "demo:invoices": "npm run demo:invoices -w @softrix/worker",
     "scheduler": "npm run scheduler -w @softrix/worker",
     "db:migrate": "npm run db:migrate -w @softrix/db",
     "db:check": "npm run db:check -w @softrix/db",

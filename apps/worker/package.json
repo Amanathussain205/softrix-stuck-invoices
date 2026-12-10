@@ -9,7 +9,8 @@
     "diagnose": "tsx src/jobs/diagnose/run.ts",
     "pipeline": "tsx src/jobs/pipeline/run.ts",
     "scheduler": "tsx src/schedules/daily.ts",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "demo:invoices": "tsx src/jobs/demo-invoices/run.ts"
   },
   "dependencies": {
     "@softrix/ariba": "*",
