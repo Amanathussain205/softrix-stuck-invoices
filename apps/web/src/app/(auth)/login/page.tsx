@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api";
 import { useEntrance } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { LogoMark } from "@/components/ui/Logo";
 import { RiseText } from "@/components/ui/Motion";
 import { ThemeSwitch } from "@/components/ui/Theme";
 
@@ -23,18 +24,6 @@ const ROUTE = [
 ];
 
 const HEADLINE = "Find out why an invoice isn't paid, and fix it before the buyer forgets it.";
-
-function LogoMark() {
-  return (
-    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="rgb(255 255 255 / 0.1)" />
-      <path d="M9 8h10l4 4v12H9z" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M12 16h8M12 20h5" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="23" cy="23" r="5" fill="#2a9a69" />
-      <path d="M21 23l1.5 1.5L25 22" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -136,7 +125,10 @@ export default function LoginPage() {
       </section>
 
       <section className="relative flex items-center justify-center px-5 py-12">
-        <div data-enter="theme" className="absolute right-5 top-5">
+        <div data-enter="theme" className="absolute right-5 top-5 flex items-center gap-3">
+          <a href="/plans" className="text-sm font-medium text-ink-2 transition-colors hover:text-ink">
+            Pricing
+          </a>
           <ThemeSwitch />
         </div>
         <div className="w-full max-w-sm">
@@ -209,6 +201,12 @@ export default function LoginPage() {
           <p data-enter="help" className="mt-8 text-sm text-ink-3">
             Forgot your password? Ask your administrator to set a new one with{" "}
             <code className="text-ink-2">npm run set-password</code>.
+          </p>
+          <p data-enter="help" className="mt-3 text-sm text-ink-3">
+            New here?{" "}
+            <a href="/plans" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+              See plans and pricing
+            </a>
           </p>
         </div>
       </section>
