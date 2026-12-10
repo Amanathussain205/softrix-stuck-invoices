@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, unique, customType } from "drizzle-orm/pg-core";
 import { connectionProviderEnum, connectionStatusEnum, documentTypeEnum, planEnum } from "./enums";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -58,6 +58,9 @@ export const customers = pgTable(
   (t) => [unique("customers_supplier_qbo_uq").on(t.supplierId, t.quickbooksCustomerId)],
 );
 
+// Raw file bytes (Postgres bytea).
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
 // Files the buyer may ask for (W-9, insurance certificate, ...).
 export const documents = pgTable("documents", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -67,6 +70,9 @@ export const documents = pgTable("documents", {
   type: documentTypeEnum("type").notNull(),
   fileName: text("file_name").notNull(),
   storagePath: text("storage_path").notNull(),
+  // The file itself. Kept in the database so it survives on Vercel, whose disk is wiped.
+  // Null for files uploaded before this column existed: those are still read from disk.
+  content: bytea("content"),
   expiresAt: timestamp("expires_at", { withTimezone: true }), // e.g. insurance cert expiry
   createdAt: createdAt(),
 });

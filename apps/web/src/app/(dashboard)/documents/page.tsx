@@ -20,7 +20,7 @@ const typeLabel: Record<DocumentType, string> = {
   OTHER: "Other",
 };
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 3 * 1024 * 1024; // matches the API (Vercel request size limit)
 const ALLOWED = /\.(pdf|png|jpe?g)$/i;
 
 // The file as base64 text (without the "data:...;base64," part).
@@ -51,7 +51,7 @@ function UploadCard({ onUploaded }: { onUploaded: () => Promise<void> }) {
     setError(null);
     if (!f) return;
     if (!ALLOWED.test(f.name)) return setError("Only PDF, PNG or JPG files can be uploaded.");
-    if (f.size > MAX_BYTES) return setError("The file is bigger than 5 MB.");
+    if (f.size > MAX_BYTES) return setError("The file is bigger than 3 MB.");
     setFile(f);
   }
 
@@ -118,7 +118,7 @@ function UploadCard({ onUploaded }: { onUploaded: () => Promise<void> }) {
           ) : (
             <>
               <p className="mt-3 font-medium">Drop a file here, or click to choose one</p>
-              <p className="text-sm text-ink-2">PDF, PNG or JPG, up to 5 MB</p>
+              <p className="text-sm text-ink-2">PDF, PNG or JPG, up to 3 MB</p>
             </>
           )}
         </label>

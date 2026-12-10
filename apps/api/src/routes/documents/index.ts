@@ -1,17 +1,19 @@
 import { Router, json } from "express";
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 import path from "node:path";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { DOCUMENT_TYPES, DocumentType } from "@softrix/shared";
 import { Db, documents, fixes, invoices, auditLog } from "@softrix/db";
 import { getCurrentSupplier } from "../../services/current-supplier";
 
-// Uploaded files live on disk, outside git (storage/ is in .gitignore).
-// npm runs the API from apps/api, so the default is <repo>/storage/documents.
+// New uploads are stored in the database (documents.content), because Vercel's disk is
+// wiped after each request. Files uploaded earlier still live on disk, outside git
+// (storage/ is in .gitignore); npm runs the API from apps/api, so that is <repo>/storage/documents.
 const DOCUMENTS_DIR = path.resolve(process.env.DOCUMENTS_DIR ?? "../../storage/documents");
 
-const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+// 3 MB: sent as base64 (about 4 MB), which stays under Vercel's 4.5 MB request limit.
+const MAX_BYTES = 3 * 1024 * 1024;
 const ALLOWED: Record<string, string> = {
   ".pdf": "application/pdf",
   ".png": "image/png",
@@ -108,7 +110,7 @@ export function documentsRouter(db: Db): Router {
 
       const bytes = Buffer.from(typeof body.contentBase64 === "string" ? body.contentBase64 : "", "base64");
       if (bytes.length === 0) throw new UploadError("The file is empty.");
-      if (bytes.length > MAX_BYTES) throw new UploadError("The file is bigger than 5 MB.", 413);
+      if (bytes.length > MAX_BYTES) throw new UploadError("The file is bigger than 3 MB.", 413);
       if (!looksLike(ext, bytes)) throw new UploadError(`This file is not a real ${ext.slice(1).toUpperCase()} file.`);
 
       let expiresAt: Date | null = null;
@@ -117,13 +119,11 @@ export function documentsRouter(db: Db): Router {
         if (Number.isNaN(expiresAt.getTime())) throw new UploadError("The expiry date is not valid.");
       }
 
-      await mkdir(DOCUMENTS_DIR, { recursive: true });
       const storedName = `${randomUUID()}${ext}`;
-      await writeFile(path.join(DOCUMENTS_DIR, storedName), bytes);
 
       const [row] = await db
         .insert(documents)
-        .values({ supplierId: supplier.id, type: type as DocumentType, fileName, storagePath: storedName, expiresAt })
+        .values({ supplierId: supplier.id, type: type as DocumentType, fileName, storagePath: storedName, content: bytes, expiresAt })
         .returning({
           id: documents.id,
           type: documents.type,
@@ -158,6 +158,12 @@ export function documentsRouter(db: Db): Router {
       }
       const ext = path.extname(doc.storagePath).toLowerCase();
       res.type(ALLOWED[ext] ?? "application/octet-stream");
+      if (doc.content) {
+        res.attachment(doc.fileName);
+        res.send(doc.content);
+        return;
+      }
+      // Older upload, saved on disk before files moved into the database.
       res.download(path.join(DOCUMENTS_DIR, path.basename(doc.storagePath)), doc.fileName, (err) => {
         if (err && !res.headersSent) res.status(404).json({ error: "The file is missing from storage." });
       });
@@ -177,7 +183,9 @@ export function documentsRouter(db: Db): Router {
         res.status(404).json({ error: "Document not found" });
         return;
       }
-      await unlink(path.join(DOCUMENTS_DIR, path.basename(doc.storagePath))).catch(() => undefined);
+      if (!doc.content) {
+        await unlink(path.join(DOCUMENTS_DIR, path.basename(doc.storagePath))).catch(() => undefined);
+      }
       await db.insert(auditLog).values({
         supplierId: supplier.id,
         actor: "SUPPLIER_USER",
