@@ -50,9 +50,11 @@ async function runQuery<T>(config: QboConfig, tokens: QboTokens, entity: string,
   return results;
 }
 
-// Unpaid invoices whose due date has passed.
+// Unpaid invoices whose due date has passed. With config.importFrom set, only those
+// created in QuickBooks at or after that time (older ones, like sandbox samples, are skipped).
 export function fetchOverdueInvoices(config: QboConfig, tokens: QboTokens, today = new Date()): Promise<QboInvoice[]> {
   const todayStr = today.toISOString().slice(0, 10);
-  const sql = `SELECT * FROM Invoice WHERE Balance > '0' AND DueDate < '${todayStr}'`;
+  const createdFilter = config.importFrom ? ` AND MetaData.CreateTime >= '${config.importFrom}'` : "";
+  const sql = `SELECT * FROM Invoice WHERE Balance > '0' AND DueDate < '${todayStr}'${createdFilter}`;
   return runQuery<QboInvoice>(config, tokens, "Invoice", sql);
 }
