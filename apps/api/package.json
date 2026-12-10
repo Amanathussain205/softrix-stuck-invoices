@@ -8,6 +8,7 @@
     "set-password": "tsx src/scripts/set-password.ts",
     "create-supplier": "tsx src/scripts/create-supplier.ts",
     "rename-supplier": "tsx src/scripts/rename-supplier.ts",
+    "change-email": "tsx src/scripts/change-email.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
