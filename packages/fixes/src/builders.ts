@@ -45,6 +45,37 @@ function ref(ctx: FixContext): string {
   return `invoice ${ctx.invoiceNumber} (${money(ctx.amount, ctx.currency)}${po})`;
 }
 
+// What the buyer's words are about, so the steps fit the actual problem.
+// Reads the quotes the diagnosis cited (Ariba comment or buyer email).
+type RejectReason = "AMOUNT" | "QUANTITY" | "MISSING_PO" | "OTHER";
+type DisputeTopic = "QUANTITY" | "HOURS" | "PRICE" | "QUALITY" | "OTHER";
+
+function evidenceText(ctx: FixContext): string {
+  return ctx.citedText.join(" ");
+}
+
+export function rejectReason(ctx: FixContext): RejectReason {
+  const t = evidenceText(ctx);
+  if (/\b(po|purchase order)\b[^.]{0,30}\b(missing|not (included|provided|shown)|no po)\b|\bmissing\b[^.]{0,30}\b(po|purchase order)\b|\bno po\b/i.test(t)) return "MISSING_PO";
+  if (/\b(amount|price|total|higher|exceeds?|more than|over (the )?(po|budget))\b/i.test(t)) return "AMOUNT";
+  if (/\b(quantit(y|ies)|units?|items?)\b/i.test(t)) return "QUANTITY";
+  return "OTHER";
+}
+
+export function disputeTopic(ctx: FixContext): DisputeTopic {
+  const t = evidenceText(ctx);
+  if (/\b(quantit(y|ies)|units?|items?|deliver(y|ed)|shipment|received)\b/i.test(t)) return "QUANTITY";
+  if (/\b(hours?|timesheets?|time sheet)\b/i.test(t)) return "HOURS";
+  if (/\b(price|rate|amount|overbill\w*|overcharg\w*|quote)\b/i.test(t)) return "PRICE";
+  if (/\b(quality|damaged|defect\w*|incomplete|not (what we|as) (ordered|agreed))\b/i.test(t)) return "QUALITY";
+  return "OTHER";
+}
+
+// A PO number the buyer mentioned (e.g. "PO-5520"), for when the invoice itself has none.
+function poFromEvidence(ctx: FixContext): string | null {
+  return evidenceText(ctx).match(/\bPO[-\s#]?\d+\b/i)?.[0] ?? null;
+}
+
 // One builder per fix type.
 const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
   CREATE_ARIBA_INVOICE: (ctx) => ({
@@ -70,31 +101,64 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
     },
   }),
 
-  RESUBMIT_CORRECTED: (ctx) => ({
-    type: "RESUBMIT_CORRECTED",
-    summary: `Correct and resubmit invoice ${ctx.invoiceNumber} — ${ctx.customerName} rejected it.`,
-    payload: {
-      steps: [
-        `Log in to Ariba and open the rejected invoice ${ctx.invoiceNumber}`,
-        ctx.poNumber
-          ? `Add the correct PO number (${ctx.poNumber}) and fix the rejected fields`
-          : "Add the correct PO number and fix the rejected fields",
-        "Resubmit the corrected invoice in Ariba",
-        "Send the email below to the buyer",
+  RESUBMIT_CORRECTED: (ctx) => {
+    const reason = rejectReason(ctx);
+    const po = ctx.poNumber ?? poFromEvidence(ctx);
+    const poText = po ? (/^po/i.test(po) ? po : `PO ${po}`) : "the PO";
+
+    const fixSteps: Record<RejectReason, string[]> = {
+      AMOUNT: [
+        `Compare invoice ${ctx.invoiceNumber} (${money(ctx.amount, ctx.currency)}) with ${poText}: the buyer says the amount is higher than the PO allows`,
+        `Correct the amount to match ${poText}, or ask the buyer to raise ${poText} to cover the difference`,
       ],
-      needsFromSupplier: ctx.poNumber ? undefined : "The correct PO number for this invoice",
-      email: {
-        to: ctx.customerEmail,
-        subject: `Corrected invoice ${ctx.invoiceNumber} resubmitted`,
-        body:
-          `Hello ${ctx.customerName} team,\n\n` +
-          `Thank you for letting us know about the issue with ${ref(ctx)}. ` +
-          `We have corrected it and resubmitted it in Ariba. ` +
-          `Please let us know if anything else is needed so it can be approved for payment.` +
-          signOff(ctx),
+      QUANTITY: [
+        `Check the quantity on invoice ${ctx.invoiceNumber} against ${poText} and what was delivered`,
+        "Correct the quantity (and the total) to match",
+      ],
+      MISSING_PO: [
+        po ? `Add the correct PO number (${po}) to the invoice` : "Add the correct PO number to the invoice",
+      ],
+      OTHER: [
+        po ? `Add the correct PO number (${po}) and fix the rejected fields` : "Add the correct PO number and fix the rejected fields",
+      ],
+    };
+    const needs: Record<RejectReason, string | undefined> = {
+      AMOUNT: `The approved amount on ${poText}, or the buyer's agreement to raise it`,
+      QUANTITY: "The delivered quantity, from the delivery note",
+      MISSING_PO: po ? undefined : "The correct PO number for this invoice",
+      OTHER: po ? undefined : "The correct PO number for this invoice",
+    };
+    const fixed: Record<RejectReason, string> = {
+      AMOUNT: `We have corrected the amount so it matches ${poText} and resubmitted it in Ariba.`,
+      QUANTITY: "We have corrected the quantity to match what was delivered and resubmitted it in Ariba.",
+      MISSING_PO: `We have added ${po ? `PO number ${po}` : "the PO number"} and resubmitted it in Ariba.`,
+      OTHER: "We have corrected it and resubmitted it in Ariba.",
+    };
+
+    return {
+      type: "RESUBMIT_CORRECTED",
+      summary: `Correct and resubmit invoice ${ctx.invoiceNumber} — ${ctx.customerName} rejected it.`,
+      payload: {
+        steps: [
+          `Log in to Ariba and open the rejected invoice ${ctx.invoiceNumber}`,
+          ...fixSteps[reason],
+          "Resubmit the corrected invoice in Ariba",
+          "Send the email below to the buyer",
+        ],
+        needsFromSupplier: needs[reason],
+        email: {
+          to: ctx.customerEmail,
+          subject: `Corrected invoice ${ctx.invoiceNumber} resubmitted`,
+          body:
+            `Hello ${ctx.customerName} team,\n\n` +
+            `Thank you for letting us know about the issue with ${ref(ctx)}. ` +
+            `${fixed[reason]} ` +
+            `Please let us know if anything else is needed so it can be approved for payment.` +
+            signOff(ctx),
+        },
       },
-    },
-  }),
+    };
+  },
 
   ATTACH_DOCUMENT: (ctx) => ({
     type: "ATTACH_DOCUMENT",
@@ -139,16 +203,37 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
 
   ANSWER_DISPUTE: (ctx) => {
     const question = ctx.citedText[0];
+    const topic = disputeTopic(ctx);
+    const prepare: Record<DisputeTopic, string[]> = {
+      QUANTITY: [
+        "Find the signed delivery note or proof of delivery for this invoice",
+        "Check the billed quantity against what was delivered. If the buyer is right, issue a credit note for the difference",
+      ],
+      HOURS: ["Prepare a breakdown of the hours billed, with the timesheets"],
+      PRICE: ["Find the agreed price or rate (quote, contract or PO) and check it against the invoice"],
+      QUALITY: ["Gather proof of the work delivered (photos, sign-off or acceptance email) and offer a fix if something was wrong"],
+      OTHER: ["Prepare what they asked for"],
+    };
+    const needs: Record<DisputeTopic, string> = {
+      QUANTITY: "The signed delivery note or proof of delivery",
+      HOURS: "The timesheets for the hours billed",
+      PRICE: "The agreed quote, contract or PO price",
+      QUALITY: "Proof the work was delivered as agreed",
+      OTHER: "The details or documents the buyer asked for",
+    };
+    const attached: Record<DisputeTopic, string> = {
+      QUANTITY: "Please find attached the signed delivery note showing the quantity delivered.",
+      HOURS: "Please find attached a breakdown of the hours billed, with the timesheets.",
+      PRICE: "Please find attached the agreed pricing for this work.",
+      QUALITY: "Please find attached the sign-off and details of the work delivered.",
+      OTHER: "Please find the requested details attached.",
+    };
     return {
       type: "ANSWER_DISPUTE",
       summary: `Answer ${ctx.customerName}'s question about invoice ${ctx.invoiceNumber} so they can process it.`,
       payload: {
-        steps: [
-          "Read the buyer's question below",
-          "Prepare what they asked for (for example a breakdown of hours, timesheets or delivery proof)",
-          "Send the email below with those details attached",
-        ],
-        needsFromSupplier: "The details or documents the buyer asked for",
+        steps: ["Read the buyer's question below", ...prepare[topic], "Send the email below with those details attached"],
+        needsFromSupplier: needs[topic],
         email: {
           to: ctx.customerEmail,
           subject: `Re: invoice ${ctx.invoiceNumber}`,
@@ -156,7 +241,7 @@ const BUILDERS: Record<FixType, (ctx: FixContext) => ProposedFix> = {
             `Hello ${ctx.customerName} team,\n\n` +
             `Thank you for your message about ${ref(ctx)}.` +
             (question ? ` You asked: "${question}"\n\n` : "\n\n") +
-            `Please find the requested details attached. If anything is still unclear, let us know and we will ` +
+            `${attached[topic]} If anything is still unclear, let us know and we will ` +
             `sort it out quickly so the invoice can be processed. It is now ${ctx.daysOverdue} days past its due date.` +
             signOff(ctx),
         },

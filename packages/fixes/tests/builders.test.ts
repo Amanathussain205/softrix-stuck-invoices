@@ -60,3 +60,46 @@ test("dispute reply quotes the buyer's question and asks for the details", () =>
   assert.match(fix.payload.email!.body, /You asked: "We have questions about the hours billed\."/);
   assert.ok(fix.payload.needsFromSupplier);
 });
+
+test("rejected for amount over the PO: steps are about the amount, not a missing PO number", () => {
+  const fix = buildFix("REJECTED_IN_ARIBA", {
+    ...ctx,
+    poNumber: null,
+    citedText: ["Rejected: the invoice amount is higher than purchase order PO-5520 allows."],
+  })!;
+  const steps = fix.payload.steps.join(" | ");
+  assert.match(steps, /higher than the PO allows/);
+  assert.match(steps, /PO-5520/);
+  assert.doesNotMatch(steps, /Add the correct PO number/);
+  assert.match(fix.payload.needsFromSupplier ?? "", /approved amount on PO-5520/);
+  assert.match(fix.payload.email!.body, /corrected the amount so it matches PO-5520/);
+});
+
+test("rejected for a missing PO number still asks for the PO number", () => {
+  const fix = buildFix("REJECTED_IN_ARIBA", {
+    ...ctx,
+    poNumber: null,
+    citedText: ["Rejected by buyer because the PO number is missing on the invoice."],
+  })!;
+  assert.match(fix.payload.steps.join(" | "), /Add the correct PO number/);
+  assert.equal(fix.payload.needsFromSupplier, "The correct PO number for this invoice");
+});
+
+test("quantity dispute asks for the delivery note, not timesheets", () => {
+  const fix = buildFix("DISPUTED", {
+    ...ctx,
+    citedText: ["Buyer disputes the quantity: the delivery note shows 32 units, but this invoice bills 40 units."],
+  })!;
+  const steps = fix.payload.steps.join(" | ");
+  assert.match(steps, /delivery note/);
+  assert.match(steps, /credit note/);
+  assert.doesNotMatch(steps, /timesheet|hours/i);
+  assert.equal(fix.payload.needsFromSupplier, "The signed delivery note or proof of delivery");
+  assert.match(fix.payload.email!.body, /signed delivery note/);
+});
+
+test("hours dispute asks for timesheets", () => {
+  const fix = buildFix("DISPUTED", { ...ctx, citedText: ["Buyer disputes the hours billed: our timesheet does not match."] })!;
+  assert.match(fix.payload.steps.join(" | "), /timesheets/);
+  assert.equal(fix.payload.needsFromSupplier, "The timesheets for the hours billed");
+});
