@@ -3,7 +3,8 @@ export interface QboConfig {
   clientSecret: string;
   redirectUri: string;
   environment: "sandbox" | "production";
-  // Only invoices created in QuickBooks at or after this time are imported (QBO_IMPORT_FROM,
+  // Default for suppliers who haven't picked a time range on the Connections page yet:
+  // only invoices created in QuickBooks at or after this time are imported (QBO_IMPORT_FROM,
   // e.g. 2026-12-10 or 2026-12-10T23:45:00+05:00). Empty = import all overdue invoices.
   importFrom?: string;
 }

@@ -66,6 +66,9 @@ export const invoices = pgTable(
     status: invoiceStatusEnum("status").notNull().default("OVERDUE"),
     aribaInvoiceId: text("ariba_invoice_id"),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    // Set when the invoice is still unpaid in QuickBooks but falls outside the supplier's
+    // import range: it is hidden everywhere (not deleted, so its history comes back with it).
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

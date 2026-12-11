@@ -66,6 +66,18 @@ export interface SyncResult {
   overdueFound: number;
   newlyAdded: number;
   markedResolved: number;
+  hidden: number; // still unpaid, but outside the chosen time range
+}
+
+export interface ImportRangeInfo {
+  range: import("@softrix/shared").ImportRangeSetting | null; // null = not picked yet
+  serverDefault: string | null; // QBO_IMPORT_FROM, used while range is null
+}
+
+export interface ImportRangePreview {
+  inRange: number;
+  newToApp: number;
+  leaving: number;
 }
 
 export interface GmailSearchResult {
@@ -107,6 +119,7 @@ export interface DiagnosisInfo {
 
 export interface InvoiceDetail extends InvoiceRow {
   quickbooksInvoiceId: string;
+  archivedAt: string | null; // hidden: outside the QuickBooks time range picked on Connections
   aribaInvoiceId: string | null;
   customerEmail: string | null;
   poNumber: string | null;

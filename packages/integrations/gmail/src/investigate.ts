@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { Db, connections, invoices, evidence, auditLog } from "@softrix/db";
 import { decryptJson, encryptJson } from "@softrix/security";
 import { googleConfigFromEnv } from "./client/config";
@@ -58,7 +58,7 @@ export async function searchGmailForInvoices(db: Db, supplierId: string): Promis
   const open = await db
     .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber })
     .from(invoices)
-    .where(and(eq(invoices.supplierId, supplierId), ne(invoices.status, "RESOLVED")));
+    .where(and(eq(invoices.supplierId, supplierId), ne(invoices.status, "RESOLVED"), isNull(invoices.archivedAt)));
 
   let emailsFound = 0;
   let newEvidence = 0;

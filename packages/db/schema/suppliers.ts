@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, timestamp, unique, customType } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, unique, customType, jsonb } from "drizzle-orm/pg-core";
+import type { ImportRangeSetting } from "@softrix/shared";
 import { connectionProviderEnum, connectionStatusEnum, documentTypeEnum, planEnum } from "./enums";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -15,6 +16,9 @@ export const suppliers = pgTable("suppliers", {
   plan: planEnum("plan").notNull().default("GROWTH"),
   // End of the free trial (14 days from sign-up); null = paying, no trial.
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }).default(sql`now() + interval '14 days'`),
+  // Which QuickBooks invoices to bring in (time range picked on the Connections page).
+  // Null = not chosen yet: the server default (QBO_IMPORT_FROM) applies.
+  qboImportRange: jsonb("qbo_import_range").$type<ImportRangeSetting>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

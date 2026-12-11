@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { Db, invoices, purchaseOrders, evidence, auditLog } from "@softrix/db";
 import { AribaInvoiceView, AribaPortal, aribaPortalFromEnv } from "./portal";
 
@@ -47,7 +47,7 @@ export async function checkAribaForInvoices(
     .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber, poNumber: purchaseOrders.poNumber })
     .from(invoices)
     .leftJoin(purchaseOrders, eq(invoices.purchaseOrderId, purchaseOrders.id))
-    .where(and(eq(invoices.supplierId, supplierId), ne(invoices.status, "RESOLVED")));
+    .where(and(eq(invoices.supplierId, supplierId), ne(invoices.status, "RESOLVED"), isNull(invoices.archivedAt)));
 
   const result: AribaCheckResult = {
     supplierId,

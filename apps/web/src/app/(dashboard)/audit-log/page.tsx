@@ -5,6 +5,8 @@ import type { InvoiceCause } from "@softrix/shared";
 import { useApi } from "@/hooks/useApi";
 import type { AuditRow } from "@/lib/api";
 import { humanize, plural } from "@/lib/format";
+import { describeImportRange } from "@/lib/import-range";
+import type { ImportRangeSetting } from "@softrix/shared";
 import { Card } from "@/components/ui/Card";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { causeInfo } from "@/components/ui/CauseBadge";
@@ -28,9 +30,13 @@ function describe(row: AuditRow): { text: string; icon: IconName } {
       return { text: `Connected Gmail${d.email ? ` (${str(d.email)})` : ""}`, icon: "plug" };
     case "QUICKBOOKS_SYNC":
       return {
-        text: `Synced QuickBooks: ${plural(Number(d.overdueFound ?? 0), "overdue invoice")}, ${str(d.newlyAdded ?? 0)} new, ${str(d.markedResolved ?? 0)} now paid`,
+        text:
+          `Synced QuickBooks: ${plural(Number(d.overdueFound ?? 0), "overdue invoice")}, ${str(d.newlyAdded ?? 0)} new, ${str(d.markedResolved ?? 0)} now paid` +
+          (Number(d.hidden ?? 0) > 0 ? `, ${str(d.hidden)} hidden (outside your time range)` : ""),
         icon: "refresh",
       };
+    case "QUICKBOOKS_IMPORT_RANGE_CHANGED":
+      return { text: `Changed which QuickBooks invoices to bring in: ${describeImportRange(d as unknown as ImportRangeSetting).toLowerCase()}`, icon: "clock" };
     case "GMAIL_SEARCH":
       return { text: `Searched Gmail: ${str(d.newEvidence ?? 0)} new emails saved`, icon: "mail" };
     case "ARIBA_CHECK":

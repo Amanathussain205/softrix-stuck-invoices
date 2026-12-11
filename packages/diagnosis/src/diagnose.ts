@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { InvoiceCause, InvoiceStatus } from "@softrix/shared";
 import { Db, invoices, evidence, diagnoses, fixes, auditLog } from "@softrix/db";
 import { diagnoseWithRules, RuleResult } from "./rules";
@@ -57,7 +57,7 @@ export async function diagnoseInvoices(db: Db, supplierId: string): Promise<Diag
   const open = await db
     .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber, status: invoices.status })
     .from(invoices)
-    .where(and(eq(invoices.supplierId, supplierId), inArray(invoices.status, DIAGNOSABLE)));
+    .where(and(eq(invoices.supplierId, supplierId), inArray(invoices.status, DIAGNOSABLE), isNull(invoices.archivedAt)));
 
   const result: DiagnoseResult = {
     supplierId,

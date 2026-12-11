@@ -50,11 +50,31 @@ async function runQuery<T>(config: QboConfig, tokens: QboTokens, entity: string,
   return results;
 }
 
-// Unpaid invoices whose due date has passed. With config.importFrom set, only those
-// created in QuickBooks at or after that time (older ones, like sandbox samples, are skipped).
-export function fetchOverdueInvoices(config: QboConfig, tokens: QboTokens, today = new Date()): Promise<QboInvoice[]> {
+// Unpaid invoices whose due date has passed. rangeCondition narrows them to the supplier's chosen
+// time range (see importRangeCondition); "" brings in every overdue invoice.
+export function fetchOverdueInvoices(
+  config: QboConfig,
+  tokens: QboTokens,
+  rangeCondition: string,
+  today = new Date(),
+): Promise<QboInvoice[]> {
   const todayStr = today.toISOString().slice(0, 10);
-  const createdFilter = config.importFrom ? ` AND MetaData.CreateTime >= '${config.importFrom}'` : "";
-  const sql = `SELECT * FROM Invoice WHERE Balance > '0' AND DueDate < '${todayStr}'${createdFilter}`;
+  const sql = `SELECT * FROM Invoice WHERE Balance > '0' AND DueDate < '${todayStr}'${rangeCondition}`;
   return runQuery<QboInvoice>(config, tokens, "Invoice", sql);
+}
+
+// These invoices as QuickBooks has them now, paid or not. An invoice that was deleted in
+// QuickBooks is simply missing from the answer.
+export async function fetchInvoicesByIds(config: QboConfig, tokens: QboTokens, ids: string[]): Promise<QboInvoice[]> {
+  const found: QboInvoice[] = [];
+  // Ids come from QuickBooks itself (digits only); anything else is dropped rather than put in the query.
+  const safe = ids.filter((id) => /^\d+$/.test(id));
+  for (let i = 0; i < safe.length; i += 100) {
+    const list = safe
+      .slice(i, i + 100)
+      .map((id) => `'${id}'`)
+      .join(", ");
+    found.push(...(await runQuery<QboInvoice>(config, tokens, "Invoice", `SELECT * FROM Invoice WHERE Id IN (${list})`)));
+  }
+  return found;
 }

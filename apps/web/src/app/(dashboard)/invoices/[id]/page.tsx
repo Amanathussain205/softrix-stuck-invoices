@@ -305,6 +305,19 @@ export default function InvoiceDetailPage() {
         <p className="num text-3xl font-semibold tracking-[-0.02em]">{formatMoney(data.amount, data.currency)}</p>
       </header>
 
+      {data.archivedAt && (
+        <p className="mt-5 flex items-start gap-2 rounded-lg bg-warn-bg px-3 py-2.5 text-sm text-ink">
+          <Icon name="eyeOff" size={17} className="mt-0.5 shrink-0 text-warn" />
+          <span>
+            Hidden from your lists: this invoice is outside the QuickBooks time range you picked on{" "}
+            <Link href="/connections" className="font-medium underline underline-offset-4">
+              Connections
+            </Link>
+            . Widen the range and it comes back, with everything below.
+          </span>
+        </p>
+      )}
+
       <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line py-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
         {facts.map((f) => (
           <div key={f.label} className="min-w-0">

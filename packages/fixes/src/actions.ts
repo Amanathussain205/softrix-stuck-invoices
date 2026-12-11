@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   Db,
   invoices,
@@ -51,7 +51,7 @@ export async function prepareFixes(db: Db, supplierId: string): Promise<PrepareR
     .from(invoices)
     .innerJoin(customers, eq(invoices.customerId, customers.id))
     .leftJoin(purchaseOrders, eq(invoices.purchaseOrderId, purchaseOrders.id))
-    .where(and(eq(invoices.supplierId, supplierId), eq(invoices.status, "DIAGNOSED")));
+    .where(and(eq(invoices.supplierId, supplierId), eq(invoices.status, "DIAGNOSED"), isNull(invoices.archivedAt)));
 
   const result: PrepareResult = { supplierId, invoicesChecked: rows.length, prepared: 0, skipped: 0 };
 

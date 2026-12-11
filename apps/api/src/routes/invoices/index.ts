@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { INVOICE_STATUSES, InvoiceCause, InvoiceStatus } from "@softrix/shared";
 import { Db, invoices, customers, purchaseOrders, evidence, diagnoses, fixes } from "@softrix/db";
 import { diagnoseInvoices, confidenceThreshold, isInvoiceCause, setCauseByPerson } from "@softrix/diagnosis";
@@ -32,7 +32,7 @@ async function recoveryNumbers(db: Db, supplierId: string) {
   const all = await db
     .select({ id: invoices.id, amount: invoices.amount, status: invoices.status, updatedAt: invoices.updatedAt })
     .from(invoices)
-    .where(eq(invoices.supplierId, supplierId));
+    .where(and(eq(invoices.supplierId, supplierId), isNull(invoices.archivedAt)));
   const ids = all.map((i) => i.id);
 
   const allFixes = ids.length
@@ -123,7 +123,7 @@ export function invoicesRouter(db: Db): Router {
         })
         .from(invoices)
         .innerJoin(customers, eq(invoices.customerId, customers.id))
-        .where(and(eq(invoices.supplierId, supplier.id), statusFilter))
+        .where(and(eq(invoices.supplierId, supplier.id), isNull(invoices.archivedAt), statusFilter))
         .orderBy(asc(invoices.dueDate));
 
       const diag = await latestDiagnoses(db, rows.map((r) => r.id));
@@ -153,7 +153,7 @@ export function invoicesRouter(db: Db): Router {
           total: sql<string>`coalesce(sum(${invoices.amount}), 0)`,
         })
         .from(invoices)
-        .where(eq(invoices.supplierId, supplier.id))
+        .where(and(eq(invoices.supplierId, supplier.id), isNull(invoices.archivedAt)))
         .groupBy(invoices.status);
 
       const byStatus = Object.fromEntries(
@@ -221,6 +221,7 @@ export function invoicesRouter(db: Db): Router {
           status: invoices.status,
           aribaInvoiceId: invoices.aribaInvoiceId,
           lastSyncedAt: invoices.lastSyncedAt,
+          archivedAt: invoices.archivedAt,
           customerName: customers.name,
           customerEmail: customers.email,
           poNumber: purchaseOrders.poNumber,

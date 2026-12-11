@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { PLAN_IDS, PLAN_INVOICE_LIMITS } from "@softrix/shared";
 import { auditLog, Db, invoices } from "@softrix/db";
 import { getCurrentSupplier } from "../../services/current-supplier";
@@ -30,7 +30,7 @@ export function billingRouter(db: Db): Router {
       const [{ open }] = await db
         .select({ open: sql<number>`count(*)::int` })
         .from(invoices)
-        .where(and(eq(invoices.supplierId, supplier.id), ne(invoices.status, "RESOLVED")));
+        .where(and(eq(invoices.supplierId, supplier.id), ne(invoices.status, "RESOLVED"), isNull(invoices.archivedAt)));
 
       const trialEndsAt = supplier.trialEndsAt;
       const msLeft = trialEndsAt ? trialEndsAt.getTime() - Date.now() : null;

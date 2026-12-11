@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { FIX_STATUSES, FixStatus } from "@softrix/shared";
 import { Db, fixes, invoices, customers, diagnoses, auditLog } from "@softrix/db";
 import { createGmailDraft } from "@softrix/gmail";
@@ -53,7 +53,7 @@ export function fixesRouter(db: Db): Router {
         .innerJoin(invoices, eq(fixes.invoiceId, invoices.id))
         .innerJoin(customers, eq(invoices.customerId, customers.id))
         .leftJoin(diagnoses, eq(fixes.diagnosisId, diagnoses.id))
-        .where(and(eq(invoices.supplierId, supplier.id), statusFilter))
+        .where(and(eq(invoices.supplierId, supplier.id), isNull(invoices.archivedAt), statusFilter))
         .orderBy(desc(fixes.createdAt));
 
       res.json(rows.map((r) => ({ ...r, amount: Number(r.amount) })));
