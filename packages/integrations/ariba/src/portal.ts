@@ -29,6 +29,12 @@ const DEMO_INVOICES: Record<string, Omit<AribaInvoiceView, "invoiceNumber" | "fo
   "2044": { status: "APPROVED", buyerComment: "Invoice approved on Net 30 terms; payment is scheduled for the next payment run." },
   "2045": { status: "NOT_FOUND", buyerComment: null },
   "2046": { status: "AWAITING_APPROVAL", buyerComment: "Invoice is waiting for approval from the regional director." },
+  // Evaluation invoices, created by hand in the QuickBooks sandbox on 11 Dec 2026: one for each cause.
+  "1047": { status: "ON_HOLD", buyerComment: "Buyer disputes the quantity: the delivery note shows 32 units, but this invoice bills 40 units." },
+  "1048": { status: "ON_HOLD", buyerComment: "On hold. Please upload a current W-9 form before this invoice can be processed." },
+  "1049": { status: "REJECTED", buyerComment: "Rejected: the invoice amount is higher than purchase order PO-5520 allows." },
+  "1050": { status: "APPROVED", buyerComment: "Invoice approved on Net 30 terms; payment is scheduled for the next payment run." },
+  "1051": { status: "NOT_FOUND", buyerComment: null },
 };
 
 function digits(invoiceNumber: string): string {
